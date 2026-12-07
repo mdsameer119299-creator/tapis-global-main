@@ -75,6 +75,9 @@ export default function CraftTrackLoginPage() {
             onChange={(e) => setPassword(e.target.value)}
             required
           />
+          <div className="flex justify-end -mt-2">
+            <a href="/admin/crafttrack/forgot-password" className="text-xs text-ink/70 underline hover:text-ink">Forgot password?</a>
+          </div>
           <button
             type="submit"
             disabled={busy}
