@@ -29,7 +29,8 @@ type NotificationItem = {
   channel: string
   recipientEmail: string
   stageName: string | null
-  status: 'SENT' | 'FAILED'
+  status: 'PENDING' | 'SENT' | 'FAILED'
+  subject?: string | null
   errorMessage: string | null
   sentAt: string
 }
@@ -595,16 +596,16 @@ function NotificationsPanel({ notifications, onChange }: { notifications: Notifi
               <td className="py-2.5">
                 <span
                   className={`inline-block rounded-full px-2.5 py-0.5 text-2xs ${
-                    n.status === 'SENT' ? 'bg-ivory-d text-ink-s' : 'bg-red-50 text-red-700'
+                    n.status === 'FAILED' ? 'bg-red-50 text-red-700' : 'bg-ivory-d text-ink-s'
                   }`}
                 >
-                  {n.status === 'SENT' ? 'Sent' : 'Failed'}
+                  {n.status === 'SENT' ? 'Sent' : n.status === 'PENDING' ? 'Sending' : 'Failed'}
                 </span>
                 {n.status === 'FAILED' && n.errorMessage && (
                   <p className="text-2xs text-red-600 mt-1 max-w-[16rem]">{n.errorMessage}</p>
                 )}
               </td>
-              <td className="py-2.5 text-ink-s">{n.stageName ?? '—'}</td>
+              <td className="py-2.5 text-ink-s">{n.stageName ?? n.subject ?? '—'}</td>
               <td className="py-2.5 text-ink-s">{n.recipientEmail}</td>
               <td className="py-2.5 text-ink-m text-2xs">{new Date(n.sentAt).toLocaleString('en-IN')}</td>
               <td className="py-2.5">
