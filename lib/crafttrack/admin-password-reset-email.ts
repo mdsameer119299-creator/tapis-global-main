@@ -1,3 +1,5 @@
+import { sendCraftTrackEmail } from './resend-email'
+
 type ResetEmailInput = { to: string; resetUrl: string }
 
 const SUBJECT = 'Reset your CraftTrack admin password'
@@ -18,26 +20,6 @@ function buildEmail(resetUrl: string) {
 }
 
 export async function sendAdminPasswordResetEmail({ to, resetUrl }: ResetEmailInput): Promise<void> {
-  const apiKey = process.env.RESEND_API_KEY
-  if (!apiKey) {
-    throw new Error('CraftTrack Resend configuration is missing')
-  }
-
-  const from = process.env.CRAFTTRACK_EMAIL_FROM || 'TAPIS GLOBAL CraftTrack <notifications@tapisglobalinternational.com>'
   const { text, html } = buildEmail(resetUrl)
-
-  const response = await fetch('https://api.resend.com/emails', {
-    method: 'POST',
-    headers: {
-      Authorization: `Bearer ${apiKey}`,
-      'Content-Type': 'application/json',
-    },
-    body: JSON.stringify({ from, to: [to], subject: SUBJECT, text, html }),
-    cache: 'no-store',
-  })
-
-  if (!response.ok) {
-    // Avoid logging the API response body because it may contain provider details.
-    throw new Error(`CraftTrack email provider returned HTTP ${response.status}`)
-  }
+  await sendCraftTrackEmail({ to, subject: SUBJECT, text, html })
 }

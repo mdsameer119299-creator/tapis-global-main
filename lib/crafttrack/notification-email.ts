@@ -1,5 +1,6 @@
 import nodemailer from 'nodemailer'
 import { SEO_BASE_URL } from '@/lib/seo'
+import { sendCraftTrackEmail } from './resend-email'
 
 // A small, standalone transporter — deliberately not sharing
 // lib/enquiry-email.ts's private getTransporter() to avoid touching a
@@ -105,15 +106,8 @@ type PasswordSetupEmailInput = {
  * send-after-commit-and-swallow-on-failure discipline as
  * sendStagePublishedEmail: the caller (the admin API route) reports the
  * failure back to the admin directly, since this one has no DB write to
- * protect from a slow SMTP server in the first place. */
+ * protect from a slow mail provider in the first place. */
 export async function sendPasswordSetupEmail(input: PasswordSetupEmailInput): Promise<void> {
-  const transporter = getTransporter()
-  if (!transporter) {
-    throw new Error('Email is not configured on the server. Add SMTP settings to .env (see docs/CRAFTTRACK-SETUP.md).')
-  }
-
-  const fromEmail = process.env.SMTP_FROM ?? process.env.SMTP_USER!
-  const fromName = process.env.SMTP_FROM_NAME ?? 'Tapis Global Website'
   const action = input.hasPassword ? 'Reset your password' : 'Set up your login'
   const subject = input.hasPassword ? 'Reset your CraftTrack™ password' : 'Set up your CraftTrack™ login'
   const bodyCopy = input.hasPassword
@@ -143,8 +137,10 @@ export async function sendPasswordSetupEmail(input: PasswordSetupEmailInput): Pr
 
   const text = `${action}\n\nDear ${input.customerName}, ${bodyCopy}\n\n${input.link}\n\nThis link expires in 24 hours. If you didn't request this, you can ignore this email.`
 
-  await transporter.sendMail({
-    from: `"${fromName}" <${fromEmail}>`,
+  // Sent via Resend from notifications@tapisglobalinternational.com (SPF/DKIM
+  // aligned with the domain's DMARC policy) — not Gmail SMTP, whose
+  // gmail.com sender was landing these invitations in spam.
+  await sendCraftTrackEmail({
     to: input.customerEmail,
     subject,
     text,
