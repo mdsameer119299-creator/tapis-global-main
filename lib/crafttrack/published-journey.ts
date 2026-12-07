@@ -3,6 +3,13 @@ import type { StageStatus } from '@prisma/client'
 type PublishedJourneyRow = {
   productName: string
   productSlug: string | null
+  category: string | null
+  size: string | null
+  quantity: number
+  material: string | null
+  colour: string | null
+  designReference: string | null
+  specificationNotes: string | null
   completedAt: Date | null
   order: { orderNumber: string }
   media: Array<{ role: string; url: string; altText: string | null }>
@@ -105,6 +112,13 @@ export async function getPublishedJourneyView(journeyId: string, injectedDb?: Jo
       orderNumber: journey.order.orderNumber,
       productName: journey.productName,
       productSlug: journey.productSlug,
+      category: journey.category,
+      size: journey.size,
+      quantity: journey.quantity,
+      material: journey.material,
+      colour: journey.colour,
+      designReference: journey.designReference,
+      specificationNotes: journey.specificationNotes,
       completedAt: journey.completedAt,
       coverMedia: coverMedia ? { url: coverMedia.url, altText: coverMedia.altText } : null,
       careGuideMedia: careGuideMedia ? { url: careGuideMedia.url } : null,

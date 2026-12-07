@@ -7,6 +7,13 @@ export type PublishedJourneyViewProps = {
     orderNumber: string
     productName: string
     productSlug: string | null
+    category?: string | null
+    size?: string | null
+    quantity?: number
+    material?: string | null
+    colour?: string | null
+    designReference?: string | null
+    specificationNotes?: string | null
     completedAt: Date | null
     coverMedia: { url: string; altText: string | null } | null
     careGuideMedia?: { url: string } | null
@@ -110,6 +117,21 @@ export default function PublishedJourneyView({
       )}
 
       <h1 className="font-display text-3xl text-ink mb-1">{journey.productName}</h1>
+
+      {(journey.category || journey.size || journey.material || journey.colour || journey.designReference || journey.specificationNotes) && (
+        <section className="mt-5 mb-8 border border-ivory-k bg-white rounded-sm p-4 sm:p-5" aria-label="Order specifications">
+          <h2 className="font-display text-lg text-ink mb-3">Order specifications</h2>
+          <dl className="grid grid-cols-1 sm:grid-cols-2 gap-x-8 gap-y-3 text-sm">
+            {journey.category && <div><dt className="text-2xs uppercase tracking-wide text-ink-m">Category</dt><dd className="text-ink-s mt-1">{journey.category}</dd></div>}
+            {journey.size && <div><dt className="text-2xs uppercase tracking-wide text-ink-m">Size</dt><dd className="text-ink-s mt-1">{journey.size}</dd></div>}
+            {journey.quantity !== undefined && <div><dt className="text-2xs uppercase tracking-wide text-ink-m">Quantity</dt><dd className="text-ink-s mt-1">{journey.quantity}</dd></div>}
+            {journey.material && <div><dt className="text-2xs uppercase tracking-wide text-ink-m">Material</dt><dd className="text-ink-s mt-1">{journey.material}</dd></div>}
+            {journey.colour && <div><dt className="text-2xs uppercase tracking-wide text-ink-m">Colour</dt><dd className="text-ink-s mt-1">{journey.colour}</dd></div>}
+            {journey.designReference && <div><dt className="text-2xs uppercase tracking-wide text-ink-m">Design reference</dt><dd className="text-ink-s mt-1">{journey.designReference}</dd></div>}
+            {journey.specificationNotes && <div className="sm:col-span-2"><dt className="text-2xs uppercase tracking-wide text-ink-m">Additional specifications</dt><dd className="text-ink-s mt-1 whitespace-pre-line">{journey.specificationNotes}</dd></div>}
+          </dl>
+        </section>
+      )}
 
       {journey.completedAt && mode !== 'customer' && (
         <p className="text-2xs uppercase tracking-wide text-gold-d mb-6">

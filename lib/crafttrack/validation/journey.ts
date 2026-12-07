@@ -20,7 +20,7 @@ export const updateJourneySchema = z.object({
   productSlug: z.string().trim().min(1).max(100).nullable().optional(),
   category: z.string().trim().max(120).nullable().optional(),
   size: z.string().trim().max(80).nullable().optional(),
-  quantity: z.number().int().min(1).max(10000).default(1),
+  quantity: z.number().int().min(1).max(10000).optional(),
   material: z.string().trim().max(120).nullable().optional(),
   colour: z.string().trim().max(120).nullable().optional(),
   designReference: z.string().trim().max(200).nullable().optional(),
