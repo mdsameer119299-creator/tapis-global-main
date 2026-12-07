@@ -257,6 +257,7 @@ enum StageEventType {
   MESSAGE_POSTED
   STAGE_PUBLISHED
   STAGE_COMPLETED
+  PRODUCTION_UPDATE_PUBLISHED
 }
 
 /// The real "Progress History" entity — a narrative-ready activity log,
@@ -318,25 +319,29 @@ enum NotificationStatus {
 /// JourneyStage.templateStageId) — a retry needs to know which stage's
 /// email to resend even if the stage is later renamed or removed.
 model ProductionUpdate {
-  id            String   @id @default(cuid())
-  stageId       String
-  stage         JourneyStage @relation(fields: [stageId], references: [id], onDelete: Cascade)
-  title         String
-  body          String
-  occurredAt    DateTime @default(now())
-  nextMilestone String?
-  estimatedAt   DateTime?
-  isPublished   Boolean  @default(false)
-  publishedAt   DateTime?
-  publishedBy   String?
-  version       Int      @default(0)
-  createdAt     DateTime @default(now())
-  updatedAt     DateTime @updatedAt
-  media         ProductionUpdateMedia[]
-  notifications Notification[]
+  id                    String   @id @default(cuid())
+  stageId               String
+  stage                 JourneyStage @relation(fields: [stageId], references: [id], onDelete: Cascade)
+  draftTitle            String
+  draftBody             String
+  draftOccurredAt       DateTime @default(now())
+  draftNextMilestone    String?
+  draftEstimatedAt      DateTime?
+  publishedTitle        String?
+  publishedBody         String?
+  publishedOccurredAt   DateTime?
+  publishedNextMilestone String?
+  publishedEstimatedAt  DateTime?
+  publishedAt           DateTime?
+  publishedBy           String?
+  version               Int      @default(0)
+  createdAt             DateTime @default(now())
+  updatedAt             DateTime @updatedAt
+  media                 ProductionUpdateMedia[]
+  notifications         Notification[]
 
   @@index([stageId])
-  @@index([stageId, isPublished, occurredAt])
+  @@index([stageId, publishedAt, draftOccurredAt])
   @@map("crafttrack_production_updates")
 }
 
@@ -344,9 +349,10 @@ model ProductionUpdateMedia {
   id         String          @id @default(cuid())
   updateId   String
   update     ProductionUpdate @relation(fields: [updateId], references: [id], onDelete: Cascade)
-  url        String
+  blobPath   String
   caption    String?
   sortOrder  Int             @default(0)
+  isPublished Boolean       @default(false)
   uploadedBy String?
   uploadedAt DateTime        @default(now())
 

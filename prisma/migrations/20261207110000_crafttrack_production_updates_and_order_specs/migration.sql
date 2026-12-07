@@ -13,17 +13,22 @@ ALTER TABLE "crafttrack_journeys"
 ALTER TYPE "NotificationType" ADD VALUE 'CUSTOMER_WELCOME';
 ALTER TYPE "NotificationType" ADD VALUE 'ORDER_SUMMARY';
 ALTER TYPE "NotificationType" ADD VALUE 'PRODUCTION_UPDATE';
+ALTER TYPE "StageEventType" ADD VALUE 'PRODUCTION_UPDATE_PUBLISHED';
 ALTER TYPE "NotificationStatus" ADD VALUE 'PENDING';
 
 CREATE TABLE "crafttrack_production_updates" (
   "id" TEXT NOT NULL,
   "stageId" TEXT NOT NULL,
-  "title" TEXT NOT NULL,
-  "body" TEXT NOT NULL,
-  "occurredAt" TIMESTAMP(3) NOT NULL DEFAULT CURRENT_TIMESTAMP,
-  "nextMilestone" TEXT,
-  "estimatedAt" TIMESTAMP(3),
-  "isPublished" BOOLEAN NOT NULL DEFAULT false,
+  "draftTitle" TEXT NOT NULL,
+  "draftBody" TEXT NOT NULL,
+  "draftOccurredAt" TIMESTAMP(3) NOT NULL DEFAULT CURRENT_TIMESTAMP,
+  "draftNextMilestone" TEXT,
+  "draftEstimatedAt" TIMESTAMP(3),
+  "publishedTitle" TEXT,
+  "publishedBody" TEXT,
+  "publishedOccurredAt" TIMESTAMP(3),
+  "publishedNextMilestone" TEXT,
+  "publishedEstimatedAt" TIMESTAMP(3),
   "publishedAt" TIMESTAMP(3),
   "publishedBy" TEXT,
   "version" INTEGER NOT NULL DEFAULT 0,
@@ -35,9 +40,10 @@ CREATE TABLE "crafttrack_production_updates" (
 CREATE TABLE "crafttrack_production_update_media" (
   "id" TEXT NOT NULL,
   "updateId" TEXT NOT NULL,
-  "url" TEXT NOT NULL,
+  "blobPath" TEXT NOT NULL,
   "caption" TEXT,
   "sortOrder" INTEGER NOT NULL DEFAULT 0,
+  "isPublished" BOOLEAN NOT NULL DEFAULT false,
   "uploadedBy" TEXT,
   "uploadedAt" TIMESTAMP(3) NOT NULL DEFAULT CURRENT_TIMESTAMP,
   CONSTRAINT "crafttrack_production_update_media_pkey" PRIMARY KEY ("id")

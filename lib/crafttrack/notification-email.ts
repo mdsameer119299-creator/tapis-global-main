@@ -218,3 +218,58 @@ export async function sendOrderSummaryEmail(input: OrderSummaryEmailInput): Prom
 </div></body></html>`
   await sendCraftTrackEmail({ to: input.customerEmail, subject, text, html })
 }
+
+
+type ProductionUpdateEmailInput = {
+  customerName: string
+  customerEmail: string
+  orderNumber: string
+  stageName: string
+  title: string
+  body: string
+  occurredAt: Date
+  nextMilestone: string | null
+  estimatedAt: Date | null
+}
+
+export async function sendProductionUpdateEmail(input: ProductionUpdateEmailInput): Promise<void> {
+  const dashboardUrl = `${SEO_BASE_URL}/crafttrack/dashboard/${encodeURIComponent(input.orderNumber)}`
+  const date = input.occurredAt.toLocaleDateString('en-IN', { day: 'numeric', month: 'long', year: 'numeric' })
+  const estimate = input.estimatedAt
+    ? input.estimatedAt.toLocaleDateString('en-IN', { day: 'numeric', month: 'long', year: 'numeric' })
+    : null
+  const subject = `Production update for ${input.orderNumber} — ${input.title}`
+  const text = [
+    `Dear ${input.customerName},`,
+    '',
+    'There is a new update on your TAPIS GLOBAL CraftTrack journey.',
+    `Order: ${input.orderNumber}`,
+    `Stage: ${input.stageName}`,
+    `Update: ${input.title}`,
+    `Work date: ${date}`,
+    '',
+    input.body,
+    input.nextMilestone ? `Next milestone: ${input.nextMilestone}` : '',
+    estimate ? `Estimated date (subject to change): ${estimate}` : '',
+    '',
+    `View your progress and photographs: ${dashboardUrl}`,
+  ].filter(Boolean).join('\n')
+  const html = `
+<!DOCTYPE html><html><body style="margin:0;padding:0;background:#F8F4EE;font-family:Georgia,'Times New Roman',serif;color:#1A1310;">
+<div style="max-width:560px;margin:0 auto;padding:32px 18px;">
+  <div style="background:#fff;border:1px solid #E0D3BC;">
+    <div style="background:#1A1310;padding:24px;text-align:center;"><div style="font-size:19px;color:#C09B4A;">TAPIS GLOBAL</div><div style="font-size:10px;letter-spacing:3px;color:#EDD99A;margin-top:5px;">CRAFTTRACK PRODUCTION UPDATE</div></div>
+    <div style="padding:30px;">
+      <p style="font-size:14px;line-height:1.7;">Dear ${escapeHtml(input.customerName)},</p>
+      <p style="font-size:12px;color:#8A7362;">Order ${escapeHtml(input.orderNumber)} · ${escapeHtml(input.stageName)} · Work date: ${escapeHtml(date)}</p>
+      <h1 style="font-size:24px;font-weight:normal;line-height:1.3;">${escapeHtml(input.title)}</h1>
+      <p style="font-size:15px;line-height:1.8;color:#5B4A3D;">${escapeHtml(input.body).replace(/\n/g, '<br/>')}</p>
+      ${input.nextMilestone ? `<p style="font-size:13px;line-height:1.7;color:#5B4A3D;"><strong>Next milestone:</strong> ${escapeHtml(input.nextMilestone)}</p>` : ''}
+      ${estimate ? `<p style="font-size:12px;color:#8A7362;">Estimated date (subject to change): ${escapeHtml(estimate)}</p>` : ''}
+      <p style="text-align:center;margin:28px 0;"><a href="${escapeHtml(dashboardUrl)}" style="display:inline-block;background:#1A1310;color:#EDD99A;padding:13px 26px;text-decoration:none;font-size:14px;">View your progress and photographs</a></p>
+    </div>
+    <div style="border-top:1px solid #E0D3BC;padding:18px 24px;text-align:center;font-size:11px;color:#8A7362;">TAPIS GLOBAL INTERNATIONAL PVT LTD</div>
+  </div>
+</div></body></html>`
+  await sendCraftTrackEmail({ to: input.customerEmail, subject, text, html })
+}
