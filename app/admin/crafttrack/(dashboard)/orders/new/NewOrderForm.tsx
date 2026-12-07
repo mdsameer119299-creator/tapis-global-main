@@ -23,10 +23,11 @@ export default function NewOrderForm({ templates, products }: Props) {
   const [colour, setColour] = useState('')
   const [designReference, setDesignReference] = useState('')
   const [specificationNotes, setSpecificationNotes] = useState('')
-  // A single v1 template is pre-selected by default — genuinely selected,
-  // not a blank "choose one" placeholder state, since there's only one to
-  // pick from today.
-  const [journeyTemplateId, setJourneyTemplateId] = useState(templates[0]?.id ?? '')
+  // Keep the general template as a safe default; selecting a rug category
+  // below switches to its seeded manufacturing journey when available.
+  const [journeyTemplateId, setJourneyTemplateId] = useState(
+    templates.find((template) => template.name === 'Standard Luxury Manufacturing Journey')?.id ?? templates[0]?.id ?? '',
+  )
   const [error, setError] = useState<string | null>(null)
   const [busy, setBusy] = useState(false)
 
@@ -118,7 +119,19 @@ export default function NewOrderForm({ templates, products }: Props) {
             label="Product category"
             name="category"
             value={category}
-            onChange={(e) => setCategory(e.target.value)}
+            onChange={(e) => {
+              const value = e.target.value
+              setCategory(value)
+              const templateName =
+                value === 'Hand Tufted Rug' ? 'Hand Tufted Manufacturing Journey' :
+                value === 'Hand Knotted Rug' ? 'Hand Knotted Manufacturing Journey' :
+                value === 'Kilim' || value === 'Dhurrie' ? 'Kilim & Dhurrie Manufacturing Journey' :
+                value === 'Jute Rug' || value === 'Coir Mat' ? 'Jute & Coir Manufacturing Journey' :
+                value === 'Custom Project' ? 'Custom Project Manufacturing Journey' :
+                'Standard Luxury Manufacturing Journey'
+              const matchingTemplate = templates.find((template) => template.name === templateName)
+              if (matchingTemplate) setJourneyTemplateId(matchingTemplate.id)
+            }}
             options={[
               { value: 'Hand Tufted Rug', label: 'Hand Tufted Rug' },
               { value: 'Hand Knotted Rug', label: 'Hand Knotted Rug' },
