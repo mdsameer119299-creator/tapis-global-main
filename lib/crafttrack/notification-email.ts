@@ -1,28 +1,5 @@
-import nodemailer from 'nodemailer'
 import { SEO_BASE_URL } from '@/lib/seo'
 import { sendCraftTrackEmail } from './resend-email'
-
-// A small, standalone transporter — deliberately not sharing
-// lib/enquiry-email.ts's private getTransporter() to avoid touching a
-// working, already-shipped email flow for this. Same SMTP env vars, same
-// pattern, ~15 lines of intentional duplication.
-function getTransporter() {
-  const host = process.env.SMTP_HOST
-  const port = Number(process.env.SMTP_PORT ?? 587)
-  const user = process.env.SMTP_USER
-  const pass = process.env.SMTP_PASS
-
-  if (!host || !user || !pass) {
-    return null
-  }
-
-  return nodemailer.createTransport({
-    host,
-    port,
-    secure: process.env.SMTP_SECURE === 'true' || port === 465,
-    auth: { user, pass },
-  })
-}
 
 function escapeHtml(value: string): string {
   return value
@@ -44,16 +21,9 @@ type StagePublishedEmailInput = {
 /** The one notification email v1 sends: a customer's order has moved to a
  * new stage, first publish only (see stages/[stageId]/publish/route.ts —
  * this function is called after the DB transaction commits, never inside
- * it, so a slow/failing SMTP server can never block or roll back a
+ * it, so a slow/failing mail provider can never block or roll back a
  * publish). Throws on failure — the caller catches, logs, and swallows. */
 export async function sendStagePublishedEmail(input: StagePublishedEmailInput): Promise<void> {
-  const transporter = getTransporter()
-  if (!transporter) {
-    throw new Error('Email is not configured on the server. Add SMTP settings to .env (see docs/CRAFTTRACK-SETUP.md).')
-  }
-
-  const fromEmail = process.env.SMTP_FROM ?? process.env.SMTP_USER!
-  const fromName = process.env.SMTP_FROM_NAME ?? 'Tapis Global Website'
   const dashboardUrl = `${SEO_BASE_URL}/crafttrack/dashboard/${encodeURIComponent(input.journey.orderNumber)}`
 
   const subject = `Your CraftTrack™ order has moved to a new stage`
@@ -82,8 +52,10 @@ export async function sendStagePublishedEmail(input: StagePublishedEmailInput): 
 
   const text = `${input.journey.orderNumber} — ${input.stageName}\n\nDear ${input.journey.customerName}, your order has moved to a new stage.\n\nView your CraftTrack: ${dashboardUrl}`
 
-  await transporter.sendMail({
-    from: `"${fromName}" <${fromEmail}>`,
+  // Sent via the shared Resend integration (RESEND_API_KEY /
+  // CRAFTTRACK_EMAIL_FROM), the same sender as the setup/invitation email —
+  // not Gmail SMTP, whose gmail.com sender was landing these in spam.
+  await sendCraftTrackEmail({
     to: input.journey.customerEmail,
     subject,
     text,

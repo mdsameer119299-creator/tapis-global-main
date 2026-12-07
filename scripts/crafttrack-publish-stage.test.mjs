@@ -12,14 +12,17 @@ const jiti = require('jiti')(fileURLToPath(import.meta.url), { interopDefault: t
 let pass = 0, fail = 0
 const ok = (n, c, d = '') => { if (c) { pass++; console.log(`  ok  ${n}`) } else { fail++; console.log(`  FAIL ${n} ${d}`) } }
 
-function makeFakeTx({ stage, journeyStages }) {
+const completedAtUpdates = (calls) => calls.journeyUpdates.filter((u) => 'completedAt' in u.data)
+const currentStageUpdates = (calls) => calls.journeyUpdates.filter((u) => 'currentStageId' in u.data)
+
+function makeFakeTx({ stage, journeyStages, currentStageId = null }) {
   const calls = { stageUpdates: [], mediaUpdateManyCalls: [], events: [], journeyUpdates: [] }
   let currentStage = { ...stage }
 
   const tx = {
     journeyStage: {
       async findUniqueOrThrow() {
-        return { ...currentStage, journey: { stages: journeyStages } }
+        return { ...currentStage, journey: { currentStageId, stages: journeyStages } }
       },
       async update({ data }) {
         currentStage = { ...currentStage, ...data }
@@ -88,7 +91,7 @@ const sixStages = [
   ok('isFirstPublish is true when publishedAt was previously null', result.isFirstPublish === true)
   ok('publishes only this stage\'s own media (stageId filter, not journey-wide)', calls.mediaUpdateManyCalls.length === 1 && calls.mediaUpdateManyCalls[0].where.stageId === 'stage-3')
   ok('writes exactly one STAGE_PUBLISHED event for a non-last stage', calls.events.length === 1 && calls.events[0].type === 'STAGE_PUBLISHED')
-  ok('does NOT touch Journey.completedAt for a non-last stage', calls.journeyUpdates.length === 0)
+  ok('does NOT touch Journey.completedAt for a non-last stage', completedAtUpdates(calls).length === 0)
   ok('returns the journeyId for the caller to send the notification', result.journeyId === 'journey-1')
 }
 
@@ -111,7 +114,7 @@ const sixStages = [
 
   await publishStage(tx, { stageId: 'stage-6', actor: 'admin@tapisglobalinternational.com' })
 
-  ok('sets Journey.completedAt when the actual last stage (by sequence) publishes COMPLETE', calls.journeyUpdates.length === 1 && calls.journeyUpdates[0].data.completedAt instanceof Date)
+  ok('sets Journey.completedAt when the actual last stage (by sequence) publishes COMPLETE', completedAtUpdates(calls).length === 1 && completedAtUpdates(calls)[0].data.completedAt instanceof Date)
   ok('writes both STAGE_PUBLISHED and STAGE_COMPLETED events', calls.events.length === 2 && calls.events.map((e) => e.type).includes('STAGE_COMPLETED'))
 }
 
@@ -123,7 +126,7 @@ const sixStages = [
 
   await publishStage(tx, { stageId: 'stage-6', actor: 'admin@tapisglobalinternational.com' })
 
-  ok('does NOT set Journey.completedAt just because it\'s the last stage, unless status is COMPLETE', calls.journeyUpdates.length === 0)
+  ok('does NOT set Journey.completedAt just because it\'s the last stage, unless status is COMPLETE', completedAtUpdates(calls).length === 0)
   ok('does NOT write STAGE_COMPLETED unless status is COMPLETE', !calls.events.some((e) => e.type === 'STAGE_COMPLETED'))
 }
 
@@ -136,7 +139,51 @@ const sixStages = [
 
   await publishStage(tx, { stageId: 'c', actor: 'admin@tapisglobalinternational.com' })
 
-  ok('a 3-stage template\'s 3rd stage is correctly treated as "last", not compared against a hardcoded count of 6', calls.journeyUpdates.length === 1)
+  ok('a 3-stage template\'s 3rd stage is correctly treated as "last", not compared against a hardcoded count of 6', completedAtUpdates(calls).length === 1)
+}
+
+// ── Current-stage pointer follows the newly published stage ───────────────
+// Regression for TGI-2026-8041: publishing used to leave Journey.currentStageId
+// untouched, so an email could announce a stage the dashboards didn't show.
+{
+  const { publishStage } = jiti('../lib/crafttrack/publish-stage.ts')
+  const stage2 = { ...baseStage, id: 'stage-2', sequence: 2, draftName: 'Preparation Underway' }
+  const { tx, calls } = makeFakeTx({ stage: stage2, journeyStages: sixStages, currentStageId: 'stage-1' })
+  const result = await publishStage(tx, { stageId: 'stage-2', actor: 'admin@tapisglobalinternational.com' })
+  const ptr = currentStageUpdates(calls)
+  ok('first publish of the next stage moves currentStageId to it', ptr.length === 1 && ptr[0].data.currentStageId === 'stage-2' && ptr[0].where.id === 'journey-1')
+  ok('reports isCurrentStage = true so the caller may notify', result.isCurrentStage === true)
+  ok('saved published name is the stage the email will describe', result.stage.publishedName === 'Preparation Underway')
+}
+{
+  const { publishStage } = jiti('../lib/crafttrack/publish-stage.ts')
+  const stage1 = { ...baseStage, id: 'stage-1', sequence: 1, draftName: 'Order Confirmed' }
+  const { tx, calls } = makeFakeTx({ stage: stage1, journeyStages: sixStages, currentStageId: null })
+  const result = await publishStage(tx, { stageId: 'stage-1', actor: 'a' })
+  ok('first publish with no current stage sets it', currentStageUpdates(calls).length === 1 && result.isCurrentStage === true)
+}
+{
+  const { publishStage } = jiti('../lib/crafttrack/publish-stage.ts')
+  const republish = { ...baseStage, id: 'stage-2', sequence: 2, publishedAt: new Date('2026-12-01'), publishedStatus: 'IN_PROGRESS' }
+  const { tx, calls } = makeFakeTx({ stage: republish, journeyStages: sixStages, currentStageId: 'stage-1' })
+  const result = await publishStage(tx, { stageId: 'stage-2', actor: 'a' })
+  ok('re-publishing (editing) a stage never moves currentStageId', currentStageUpdates(calls).length === 0)
+  ok('re-publish of a non-current stage is not current', result.isCurrentStage === false)
+}
+{
+  const { publishStage } = jiti('../lib/crafttrack/publish-stage.ts')
+  const earlier = { ...baseStage, id: 'stage-2', sequence: 2 }
+  const { tx, calls } = makeFakeTx({ stage: earlier, journeyStages: sixStages, currentStageId: 'stage-4' })
+  const result = await publishStage(tx, { stageId: 'stage-2', actor: 'a' })
+  ok('publishing an earlier stage out of order never moves the pointer backwards', currentStageUpdates(calls).length === 0)
+  ok('out-of-order earlier stage is not current (so no email)', result.isCurrentStage === false)
+}
+{
+  const { publishStage } = jiti('../lib/crafttrack/publish-stage.ts')
+  const already = { ...baseStage, id: 'stage-3', sequence: 3, publishedAt: new Date('2026-12-01') }
+  const { tx, calls } = makeFakeTx({ stage: already, journeyStages: sixStages, currentStageId: 'stage-3' })
+  const result = await publishStage(tx, { stageId: 'stage-3', actor: 'a' })
+  ok('editing the current stage keeps it current without a pointer write', currentStageUpdates(calls).length === 0 && result.isCurrentStage === true)
 }
 
 console.log(`\n${pass} passed, ${fail} failed`)

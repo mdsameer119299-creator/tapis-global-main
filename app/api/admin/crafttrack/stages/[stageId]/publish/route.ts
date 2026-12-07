@@ -2,6 +2,7 @@ import { NextResponse } from 'next/server'
 import { prisma } from '@/lib/prisma'
 import { requireAdminSession, actorEmail } from '@/lib/crafttrack/require-admin-session'
 import { publishStage } from '@/lib/crafttrack/publish-stage'
+import { publishStageAndNotify } from '@/lib/crafttrack/publish-and-notify'
 import { sendAndRecordStageNotification } from '@/lib/crafttrack/send-stage-notification'
 
 export const runtime = 'nodejs'
@@ -13,36 +14,26 @@ export async function POST(_request: Request, { params }: { params: { stageId: s
 
   const actor = actorEmail(auth.session)
 
-  let result
-  try {
-    result = await prisma.$transaction((tx) => publishStage(tx, { stageId: params.stageId, actor }))
-  } catch (err) {
-    console.error('[crafttrack] stage publish failed', err)
+  // The notification email is sent OUTSIDE the transaction, deliberately,
+  // and only after it commits — see lib/crafttrack/publish-and-notify.ts for
+  // exactly when an email goes out. A failed send never rolls back or fails
+  // the publish; it is recorded as a FAILED Notification row an admin can
+  // see and retry from the Notifications tab.
+  const result = await publishStageAndNotify(
+    { stageId: params.stageId, actor },
+    {
+      runPublish: (input) => prisma.$transaction((tx) => publishStage(tx, input)),
+      loadJourney: (journeyId) =>
+        prisma.journey.findUniqueOrThrow({
+          where: { id: journeyId },
+          include: { order: { include: { customer: true } } },
+        }),
+      notify: sendAndRecordStageNotification,
+    },
+  )
+
+  if (!result.ok) {
     return NextResponse.json({ ok: false, error: 'Could not publish this stage. Please try again.' }, { status: 500 })
-  }
-
-  // Notification email is sent OUTSIDE the transaction, deliberately: an
-  // SMTP round-trip inside a DB transaction risks a slow/hanging mail
-  // server blocking or timing out the transaction. The stage is already
-  // published at this point — sendAndRecordStageNotification always
-  // records what happened (SENT or FAILED) and never throws, so a failed
-  // send can never roll back or be reported as a publish failure, and is
-  // no longer silent either (PR2.1) — it's a real row an admin can see
-  // and retry from the Notifications tab.
-  if (result.isFirstPublish) {
-    const journey = await prisma.journey.findUniqueOrThrow({
-      where: { id: result.journeyId },
-      include: { order: { include: { customer: true } } },
-    })
-
-    await sendAndRecordStageNotification({
-      journeyId: result.journeyId,
-      stageId: params.stageId,
-      stageName: result.stage.publishedName!,
-      orderNumber: journey.order.orderNumber,
-      customerEmail: journey.order.customer.email,
-      customerName: journey.order.customer.name,
-    })
   }
 
   return NextResponse.json({ ok: true, stage: result.stage })
