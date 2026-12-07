@@ -1,0 +1,37 @@
+name: CraftTrack feature validation
+
+on:
+  pull_request:
+    branches: [main]
+    paths:
+      - 'app/api/admin/crafttrack/**'
+      - 'app/api/crafttrack/**'
+      - 'app/admin/crafttrack/**'
+      - 'components/crafttrack/**'
+      - 'lib/crafttrack/**'
+      - 'prisma/**'
+      - 'scripts/crafttrack-*.test.mjs'
+      - 'package.json'
+      - 'package-lock.json'
+      - '.github/workflows/crafttrack-feature-validation.yml'
+
+jobs:
+  validate:
+    name: Prisma and CraftTrack tests
+    runs-on: ubuntu-latest
+    env:
+      DATABASE_URL: postgresql://crafttrack:crafttrack@localhost:5432/crafttrack?schema=public
+    steps:
+      - name: Checkout
+        uses: actions/checkout@v4
+      - name: Set up Node.js
+        uses: actions/setup-node@v4
+        with:
+          node-version: 20
+          cache: npm
+      - name: Install dependencies and generate Prisma Client
+        run: npm ci
+      - name: Validate Prisma schema
+        run: npx prisma validate
+      - name: Run CraftTrack regression and feature tests
+        run: npm run test:crafttrack
