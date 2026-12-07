@@ -103,6 +103,7 @@ export default function ProductionUpdatesPanel({ stageId, onChange }: { stageId:
       const data = await res.json() as { ok: boolean; update?: Update; error?: string }
       if (!res.ok || !data.ok || !data.update) throw new Error(data.error ?? 'Could not save update.')
       const updateId = data.update.id
+      setSelectedId(updateId)
       for (const file of files) {
         const form = new FormData()
         form.append('file', file)
