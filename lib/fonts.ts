@@ -1,31 +1,11 @@
-import { Cormorant_Garamond, EB_Garamond, Outfit } from 'next/font/google'
+// Keep production builds independent of Google Fonts network availability.
+// These system-font stacks preserve the sans/serif roles while allowing the
+// site to build reliably in isolated and restricted CI environments.
+export const outfit = { className: '' }
+export const cormorant = { className: '', variable: '' }
+export const ebGaramond = { className: '', variable: '' }
 
-export const outfit = Outfit({
-  subsets:  ['latin'],
-  weight:   ['300', '400', '500', '600'],
-  display:  'swap',
-  preload:  true,
-  variable: '--font-outfit',
-})
-
-export const cormorant = Cormorant_Garamond({
-  subsets:  ['latin'],
-  weight:   ['300', '400', '500', '600'],
-  style:    ['normal', 'italic'],
-  display:  'swap',
-  preload:  true,
-  variable: '--font-cormorant',
-})
-
-export const ebGaramond = EB_Garamond({
-  subsets:  ['latin'],
-  weight:   ['400', '500'],
-  style:    ['normal', 'italic'],
-  display:  'swap',
-  // Used only below the fold (footer / body copy) — don't eagerly preload it,
-  // so its font files don't compete with the LCP hero image on first paint.
-  preload:  false,
-  variable: '--font-eb',
-})
-
-export const fontVariables = `${outfit.variable} ${cormorant.variable} ${ebGaramond.variable}`
+// Tailwind arbitrary-property utilities set the CSS variables consumed by
+// styles/globals.css. Browsers will use local system fonts without a network
+// request during the Next.js build.
+export const fontVariables = '[--font-outfit:Arial] [--font-cormorant:Georgia] [--font-eb:Georgia]'
