@@ -20,6 +20,17 @@ export type PublishedJourneyViewProps = {
     publishedStatus: StageStatus | null
     publishedAt: Date | null
     media: Array<{ id: string; url: string; caption: string | null; isHero: boolean }>
+    productionUpdates: Array<{
+      id: string
+      title: string
+      body: string
+      occurredAt: Date | null
+      publishedAt: Date | null
+      updatedAt: Date
+      nextMilestone: string | null
+      estimatedAt: Date | null
+      media: Array<{ id: string; src: string; caption: string | null }>
+    }>
   }>
   messages: Array<{ id: string; body: string; createdAt: Date }>
   /** Both optional, defaulting to today's exact admin-preview behavior —
@@ -184,6 +195,43 @@ export default function PublishedJourneyView({
 
                 {stage.publishedMessage && (
                   <p className="text-sm text-ink-s leading-relaxed mb-4">{stage.publishedMessage}</p>
+                )}
+
+                {stage.productionUpdates.length > 0 && (
+                  <section className="mt-6 space-y-5" aria-label={`Progress updates for ${stage.publishedName}`}>
+                    <h3 className="font-display text-lg text-ink">Production updates</h3>
+                    {stage.productionUpdates.map((update) => (
+                      <article key={update.id} className="border border-ivory-k bg-white rounded-sm p-4 sm:p-5">
+                        <div className="flex flex-wrap items-start justify-between gap-2 mb-2">
+                          <h4 className="text-base text-ink font-medium">{update.title}</h4>
+                          <time className="text-2xs text-ink-m" dateTime={update.occurredAt?.toISOString()}>
+                            {update.occurredAt?.toLocaleDateString('en-IN', { day: 'numeric', month: 'short', year: 'numeric' })}
+                          </time>
+                        </div>
+                        <p className="text-sm text-ink-s leading-relaxed whitespace-pre-line">{update.body}</p>
+                        {update.media.length > 0 && (
+                          <div className="grid grid-cols-2 sm:grid-cols-3 gap-3 mt-4">
+                            {update.media.map((photo) => (
+                              <figure key={photo.id} className="min-w-0">
+                                {/* eslint-disable-next-line @next/next/no-img-element -- authenticated private-media proxy */}
+                                <img src={photo.src} alt={photo.caption ?? update.title} loading="lazy" className="w-full aspect-square object-cover rounded-sm bg-ivory-d" />
+                                {photo.caption && <figcaption className="text-2xs text-ink-m mt-1">{photo.caption}</figcaption>}
+                              </figure>
+                            ))}
+                          </div>
+                        )}
+                        {update.nextMilestone && (
+                          <p className="text-xs text-ink-s mt-4"><strong>Next milestone:</strong> {update.nextMilestone}</p>
+                        )}
+                        {update.estimatedAt && (
+                          <p className="text-2xs text-ink-m mt-1">Estimated date (subject to change): {update.estimatedAt.toLocaleDateString('en-IN', { day: 'numeric', month: 'short', year: 'numeric' })}</p>
+                        )}
+                        {update.publishedAt && update.updatedAt > update.publishedAt && (
+                          <p className="text-2xs text-ink-m mt-3">Updated {update.updatedAt.toLocaleDateString('en-IN', { day: 'numeric', month: 'short', year: 'numeric' })}</p>
+                        )}
+                      </article>
+                    ))}
+                  </section>
                 )}
 
                 {gallery.length > 0 && (

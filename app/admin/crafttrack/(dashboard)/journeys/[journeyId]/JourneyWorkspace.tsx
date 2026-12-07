@@ -7,6 +7,7 @@ import AdminSelect from '@/components/crafttrack/admin/AdminSelect'
 import StatusBadge from '@/components/crafttrack/admin/StatusBadge'
 import MediaUploadPanel from '@/components/crafttrack/admin/MediaUploadPanel'
 import PublishConfirmDialog from '@/components/crafttrack/admin/PublishConfirmDialog'
+import ProductionUpdatesPanel from '@/components/crafttrack/admin/ProductionUpdatesPanel'
 
 type StageStatus = 'PENDING' | 'IN_PROGRESS' | 'COMPLETE'
 type MediaItem = { id: string; url: string; caption: string | null; isHero: boolean; role: string; stageId: string | null }
@@ -275,7 +276,7 @@ function StagesPanel({
           </li>
         ))}
       </ol>
-      <div className="flex-1">
+      <div className="flex-1 min-w-0">
         <StageEditor
           key={selectedStage.id}
           journeyId={journey.id}
@@ -283,6 +284,9 @@ function StagesPanel({
           isCurrentStage={journey.currentStage?.id === selectedStage.id}
           onChange={onChange}
         />
+        <div className="mt-12 pt-8 border-t border-ivory-k">
+          <ProductionUpdatesPanel stageId={selectedStage.id} onChange={onChange} />
+        </div>
       </div>
     </div>
   )
