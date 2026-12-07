@@ -1,14 +1,14 @@
 'use client'
 
-import { useState } from 'react'
+import { useEffect, useState } from 'react'
 import Link from 'next/link'
 import AdminTextField from '@/components/crafttrack/admin/AdminTextField'
 
 export default function CraftTrackResetPasswordPage() {
   const [token, setToken] = useState('')
-  useState(() => {
-    if (typeof window !== 'undefined') setToken(new URLSearchParams(window.location.search).get('token') || '')
-  })
+  useEffect(() => {
+    setToken(new URLSearchParams(window.location.search).get('token') || '')
+  }, [])
   const [password, setPassword] = useState('')
   const [confirm, setConfirm] = useState('')
   const [busy, setBusy] = useState(false)
