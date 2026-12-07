@@ -25,7 +25,7 @@ export async function middleware(request: NextRequest) {
     return NextResponse.next()
   }
 
-  if (pathname.startsWith('/admin/crafttrack') && pathname !== '/admin/crafttrack/login') {
+  if (pathname.startsWith('/admin/crafttrack') && !['/admin/crafttrack/login', '/admin/crafttrack/forgot-password', '/admin/crafttrack/reset-password'].includes(pathname)) {
     const token = request.cookies.get(ADMIN_SESSION_COOKIE)?.value
     const session = token ? await verifyAdminSession(token) : null
     if (!session) {
