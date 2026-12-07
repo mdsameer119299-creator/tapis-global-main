@@ -9,7 +9,8 @@ export const dynamic = 'force-dynamic'
 // Only reached for a multi-journey (multi-piece) order, or a direct
 // bookmark/link — the single-journey case renders straight at
 // /crafttrack/dashboard/[orderNumber] with no hop through here.
-export default async function OrderJourneyPage({ params }: { params: { orderNumber: string; journeyId: string } }) {
+export default async function OrderJourneyPage(props: { params: Promise<{ orderNumber: string; journeyId: string }> }) {
+  const params = await props.params;
   const session = await requireCustomerSessionOrRedirect()
 
   const order = await prisma.order.findUnique({

@@ -178,7 +178,7 @@ function getCustomerEmail(fields: Record<string, string>): string | undefined {
 }
 
 async function sendCustomerAcknowledgement(
-  transporter: nodemailer.Transporter,
+  transporter: ReturnType<typeof nodemailer.createTransport>,
   opts: { fromEmail: string; fromName: string; customerEmail: string; contactName: string },
 ): Promise<EmailDeliveryResult> {
   const subject = 'Thank You for Contacting Tapis Global International'

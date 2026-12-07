@@ -12,13 +12,14 @@ import {
 import { getGuide, getAllGuideSlugs } from '@/lib/guides'
 import GuideArticle from '@/components/guides/GuideArticle'
 
-type Props = { params: { slug: string } }
+type Props = { params: Promise<{ slug: string }> }
 
 export function generateStaticParams() {
   return getAllGuideSlugs().map((slug) => ({ slug }))
 }
 
-export function generateMetadata({ params }: Props): Metadata {
+export async function generateMetadata(props: Props): Promise<Metadata> {
+  const params = await props.params;
   const guide = getGuide(params.slug)
   if (!guide) return {}
   return buildMetadata({
@@ -29,7 +30,8 @@ export function generateMetadata({ params }: Props): Metadata {
   })
 }
 
-export default function GuidePage({ params }: Props) {
+export default async function GuidePage(props: Props) {
+  const params = await props.params;
   const guide = getGuide(params.slug)
   if (!guide) notFound()
 

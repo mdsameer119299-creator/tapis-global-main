@@ -8,7 +8,7 @@ import { getPublishedMarketIntelligence, getPublishedMarketIntelligenceSlugs } f
 import { resolveMarketIntelligenceLinks } from '@/lib/market-intelligence/links'
 import MarketIntelligenceView from '@/components/countries/MarketIntelligenceView'
 
-type Props = { params: { country: string } }
+type Props = { params: Promise<{ country: string }> }
 
 // Only countries with a published Market Intelligence entry get a page —
 // zero entries today generates zero routes, matching the site's own phased
@@ -18,7 +18,8 @@ export function generateStaticParams() {
   return getPublishedMarketIntelligenceSlugs().map((country) => ({ country }))
 }
 
-export function generateMetadata({ params }: Props): Metadata {
+export async function generateMetadata(props: Props): Promise<Metadata> {
+  const params = await props.params;
   const entry = getPublishedMarketIntelligence(params.country)
   const country = getCountry(params.country)
   if (!entry || !country) return {}
@@ -30,7 +31,8 @@ export function generateMetadata({ params }: Props): Metadata {
   })
 }
 
-export default function MarketIntelligencePage({ params }: Props) {
+export default async function MarketIntelligencePage(props: Props) {
+  const params = await props.params;
   const entry = getPublishedMarketIntelligence(params.country)
   const country = getCountry(params.country)
   if (!entry || !country) notFound()

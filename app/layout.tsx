@@ -1,5 +1,4 @@
 import type { Metadata, Viewport } from 'next'
-import dynamic from 'next/dynamic'
 import Script from 'next/script'
 import '@/styles/globals.css'
 import { buildMetadata } from '@/lib/metadata'
@@ -16,14 +15,16 @@ import HashScroll from '@/components/layout/HashScroll'
 import ConditionalChrome from '@/components/layout/ConditionalChrome'
 import { fontVariables, outfit } from '@/lib/fonts'
 
-const Loader = dynamic(() => import('@/components/layout/Loader'), { ssr: false })
-const StickyBar = dynamic(() => import('@/components/layout/StickyBar'), { ssr: false })
-const FloatingWhatsApp = dynamic(() => import('@/components/layout/FloatingWhatsApp'), { ssr: false })
-const Analytics = dynamic(() => import('@/components/analytics/Analytics'), { ssr: false })
-const AttributionInit = dynamic(() => import('@/components/analytics/AttributionInit'), { ssr: false })
-const Consent = dynamic(() => import('@/components/analytics/Consent'), { ssr: false })
-const Tara = dynamic(() => import('@/components/tara/Tara'), { ssr: false })
-const CraftTrackLauncher = dynamic(() => import('@/components/crafttrack/CraftTrackLauncher'), { ssr: false })
+import {
+  Loader,
+  StickyBar,
+  FloatingWhatsApp,
+  Analytics,
+  AttributionInit,
+  Consent,
+  Tara,
+  CraftTrackLauncher,
+} from '@/components/layout/ClientOnly'
 
 export const viewport: Viewport = {
   width:        'device-width',

@@ -4,7 +4,8 @@ import { requireAdminSession } from '@/lib/crafttrack/require-admin-session'
 
 export const runtime = 'nodejs'
 
-export async function GET(_request: Request, { params }: { params: { orderId: string } }) {
+export async function GET(_request: Request, props: { params: Promise<{ orderId: string }> }) {
+  const params = await props.params;
   const auth = await requireAdminSession()
   if (!auth.ok) return auth.response
 

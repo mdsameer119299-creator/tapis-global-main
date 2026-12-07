@@ -8,7 +8,8 @@ import { sendAndRecordStageNotification } from '@/lib/crafttrack/send-stage-noti
 export const runtime = 'nodejs'
 
 // Bodyless POST — the stageId route param is the only input.
-export async function POST(_request: Request, { params }: { params: { stageId: string } }) {
+export async function POST(_request: Request, props: { params: Promise<{ stageId: string }> }) {
+  const params = await props.params;
   const auth = await requireAdminSession()
   if (!auth.ok) return auth.response
 

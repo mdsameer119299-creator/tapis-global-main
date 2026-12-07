@@ -4,7 +4,8 @@ import JourneyWorkspace from './JourneyWorkspace'
 
 export const dynamic = 'force-dynamic'
 
-export default async function JourneyWorkspacePage({ params }: { params: { journeyId: string } }) {
+export default async function JourneyWorkspacePage(props: { params: Promise<{ journeyId: string }> }) {
+  const params = await props.params;
   const journey = await prisma.journey.findUnique({
     where: { id: params.journeyId },
     select: { id: true },

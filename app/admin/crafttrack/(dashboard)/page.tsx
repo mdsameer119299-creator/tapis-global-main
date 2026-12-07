@@ -40,7 +40,8 @@ function journeySummary(order: OrderRow) {
   return { label: journey.productName, status: journey.currentStage?.publishedStatus ?? null }
 }
 
-export default async function CraftTrackOrdersPage({ searchParams }: { searchParams: { q?: string } }) {
+export default async function CraftTrackOrdersPage(props: { searchParams: Promise<{ q?: string }> }) {
+  const searchParams = await props.searchParams;
   const q = (searchParams.q ?? '').trim().slice(0, 200)
   const orders = await loadOrders(q)
 

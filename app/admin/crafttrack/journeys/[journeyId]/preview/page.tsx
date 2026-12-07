@@ -11,7 +11,8 @@ export const metadata = { robots: { index: false, follow: false } }
 // so it should not be wrapped in the admin shell's top bar/nav. Auth is
 // still enforced: middleware.ts protects every /admin/crafttrack/* path
 // regardless of which layout a page happens to sit under.
-export default async function JourneyPreviewPage({ params }: { params: { journeyId: string } }) {
+export default async function JourneyPreviewPage(props: { params: Promise<{ journeyId: string }> }) {
+  const params = await props.params;
   const data = await getPublishedJourneyView(params.journeyId)
   if (!data) notFound()
 

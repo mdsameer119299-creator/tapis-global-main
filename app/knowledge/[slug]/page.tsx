@@ -14,13 +14,14 @@ import { getKnowledgeCategory } from '@/lib/knowledge/registry'
 import { resolveArticleLinks } from '@/lib/knowledge/links'
 import KnowledgeArticleView from '@/components/knowledge/KnowledgeArticleView'
 
-type Props = { params: { slug: string } }
+type Props = { params: Promise<{ slug: string }> }
 
 export function generateStaticParams() {
   return getPublishedArticleSlugs().map((slug) => ({ slug }))
 }
 
-export function generateMetadata({ params }: Props): Metadata {
+export async function generateMetadata(props: Props): Promise<Metadata> {
+  const params = await props.params;
   const a = getPublishedArticle(params.slug)
   if (!a) return {}
   return buildMetadata({
@@ -31,7 +32,8 @@ export function generateMetadata({ params }: Props): Metadata {
   })
 }
 
-export default function KnowledgeArticlePage({ params }: Props) {
+export default async function KnowledgeArticlePage(props: Props) {
+  const params = await props.params;
   const a = getPublishedArticle(params.slug)
   if (!a) notFound()
 

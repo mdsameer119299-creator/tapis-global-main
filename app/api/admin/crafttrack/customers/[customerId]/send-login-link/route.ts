@@ -10,7 +10,8 @@ export const runtime = 'nodejs'
 // Admin-triggered only — there is no automatic email here. Doubles as both
 // "first-time login setup" and "forgot password reset": same token, same
 // email, the copy just adapts based on whether a password is already set.
-export async function POST(_request: Request, { params }: { params: { customerId: string } }) {
+export async function POST(_request: Request, props: { params: Promise<{ customerId: string }> }) {
+  const params = await props.params;
   const auth = await requireAdminSession()
   if (!auth.ok) return auth.response
 

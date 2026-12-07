@@ -7,13 +7,14 @@ import { TARA_CONSTRUCTIONS } from '@/lib/tara/knowledge/constructions'
 import { getAllConstructionSlugs, getConstructionPage } from '@/lib/constructions-content'
 import ConstructionDetailView from '@/components/constructions/ConstructionDetailView'
 
-type Props = { params: { slug: string } }
+type Props = { params: Promise<{ slug: string }> }
 
 export function generateStaticParams() {
   return getAllConstructionSlugs().map((slug) => ({ slug }))
 }
 
-export function generateMetadata({ params }: Props): Metadata {
+export async function generateMetadata(props: Props): Promise<Metadata> {
+  const params = await props.params;
   const page = getConstructionPage(params.slug)
   if (!page) return {}
   return buildMetadata({
@@ -24,7 +25,8 @@ export function generateMetadata({ params }: Props): Metadata {
   })
 }
 
-export default function ConstructionPage({ params }: Props) {
+export default async function ConstructionPage(props: Props) {
+  const params = await props.params;
   const page = getConstructionPage(params.slug)
   if (!page) notFound()
   const construction = TARA_CONSTRUCTIONS.find((c) => c.id === params.slug)!

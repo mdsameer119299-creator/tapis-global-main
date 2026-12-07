@@ -28,14 +28,15 @@ import CategoryRelatedContent from '@/components/products/CategoryRelatedContent
 import CategoryWhyUs from '@/components/products/CategoryWhyUs'
 
 type Props = {
-  params: { slug: string }
+  params: Promise<{ slug: string }>
 }
 
 export function generateStaticParams() {
   return getAllProductSlugs().map((slug) => ({ slug }))
 }
 
-export function generateMetadata({ params }: Props): Metadata {
+export async function generateMetadata(props: Props): Promise<Metadata> {
+  const params = await props.params;
   const category = getProductCategory(params.slug)
   if (!category) return {}
 
@@ -47,7 +48,8 @@ export function generateMetadata({ params }: Props): Metadata {
   })
 }
 
-export default function ProductCategoryPage({ params }: Props) {
+export default async function ProductCategoryPage(props: Props) {
+  const params = await props.params;
   const category = getProductCategory(params.slug)
   if (!category) notFound()
 

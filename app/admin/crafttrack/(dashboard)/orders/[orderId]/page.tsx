@@ -9,7 +9,8 @@ import AddJourneyForm from './AddJourneyForm'
 
 export const dynamic = 'force-dynamic'
 
-export default async function OrderDetailPage({ params }: { params: { orderId: string } }) {
+export default async function OrderDetailPage(props: { params: Promise<{ orderId: string }> }) {
+  const params = await props.params;
   const order = await prisma.order.findUnique({
     where: { id: params.orderId },
     include: {

@@ -11,13 +11,14 @@ import {
 import { getIndustry, getAllIndustrySlugs } from '@/lib/seo-landing'
 import LandingPage from '@/components/landing/LandingPage'
 
-type Props = { params: { industry: string } }
+type Props = { params: Promise<{ industry: string }> }
 
 export function generateStaticParams() {
   return getAllIndustrySlugs().map((industry) => ({ industry }))
 }
 
-export function generateMetadata({ params }: Props): Metadata {
+export async function generateMetadata(props: Props): Promise<Metadata> {
+  const params = await props.params;
   const page = getIndustry(params.industry)
   if (!page) return {}
   return buildMetadata({
@@ -28,7 +29,8 @@ export function generateMetadata({ params }: Props): Metadata {
   })
 }
 
-export default function IndustryPage({ params }: Props) {
+export default async function IndustryPage(props: Props) {
+  const params = await props.params;
   const page = getIndustry(params.industry)
   if (!page) notFound()
 

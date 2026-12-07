@@ -7,7 +7,7 @@ export const metadata = { robots: { index: false, follow: false } }
 export const dynamic = 'force-dynamic'
 
 export default async function CraftTrackAccessPage() {
-  const token = cookies().get(CUSTOMER_SESSION_COOKIE)?.value
+  const token = (await cookies()).get(CUSTOMER_SESSION_COOKIE)?.value
   const session = token ? await verifyCustomerSession(token) : null
 
   if (session) {

@@ -8,13 +8,14 @@ import { DURABILITY_WORDS, ratingWord } from '@/lib/tara/knowledge/types'
 import { getAllMaterialSlugs, getMaterialPage } from '@/lib/materials-content'
 import MaterialDetailView from '@/components/materials/MaterialDetailView'
 
-type Props = { params: { slug: string } }
+type Props = { params: Promise<{ slug: string }> }
 
 export function generateStaticParams() {
   return getAllMaterialSlugs().map((slug) => ({ slug }))
 }
 
-export function generateMetadata({ params }: Props): Metadata {
+export async function generateMetadata(props: Props): Promise<Metadata> {
+  const params = await props.params;
   const page = getMaterialPage(params.slug)
   if (!page) return {}
   return buildMetadata({
@@ -25,7 +26,8 @@ export function generateMetadata({ params }: Props): Metadata {
   })
 }
 
-export default function MaterialPage({ params }: Props) {
+export default async function MaterialPage(props: Props) {
+  const params = await props.params;
   const page = getMaterialPage(params.slug)
   if (!page) notFound()
   const material = TARA_MATERIALS.find((m) => m.id === params.slug)!

@@ -13,13 +13,14 @@ import { getUsaCity, getUsaState, USA_CITIES } from '@/lib/seo-landing'
 import LandingPage from '@/components/landing/LandingPage'
 import MarketDeepDive from '@/components/landing/MarketDeepDive'
 
-type Props = { params: { state: string; city: string } }
+type Props = { params: Promise<{ state: string; city: string }> }
 
 export function generateStaticParams() {
   return USA_CITIES.map((c) => ({ state: c.parentUsaState!, city: c.slug }))
 }
 
-export function generateMetadata({ params }: Props): Metadata {
+export async function generateMetadata(props: Props): Promise<Metadata> {
+  const params = await props.params;
   const page = getUsaCity(params.city)
   if (!page || page.parentUsaState !== params.state) return {}
   return buildMetadata({
@@ -31,7 +32,8 @@ export function generateMetadata({ params }: Props): Metadata {
   })
 }
 
-export default function UsaCityPage({ params }: Props) {
+export default async function UsaCityPage(props: Props) {
+  const params = await props.params;
   const page = getUsaCity(params.city)
   // A city must exist AND belong to the state segment in the URL — guards
   // against e.g. /usa/california/boston resolving as a valid page.

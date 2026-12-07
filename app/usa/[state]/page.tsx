@@ -13,13 +13,14 @@ import { getUsaState, getAllUsaStateSlugs } from '@/lib/seo-landing'
 import LandingPage from '@/components/landing/LandingPage'
 import MarketDeepDive from '@/components/landing/MarketDeepDive'
 
-type Props = { params: { state: string } }
+type Props = { params: Promise<{ state: string }> }
 
 export function generateStaticParams() {
   return getAllUsaStateSlugs().map((state) => ({ state }))
 }
 
-export function generateMetadata({ params }: Props): Metadata {
+export async function generateMetadata(props: Props): Promise<Metadata> {
+  const params = await props.params;
   const page = getUsaState(params.state)
   if (!page) return {}
   return buildMetadata({
@@ -31,7 +32,8 @@ export function generateMetadata({ params }: Props): Metadata {
   })
 }
 
-export default function UsaStatePage({ params }: Props) {
+export default async function UsaStatePage(props: Props) {
+  const params = await props.params;
   const page = getUsaState(params.state)
   if (!page) notFound()
 

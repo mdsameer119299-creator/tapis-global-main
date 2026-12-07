@@ -8,7 +8,8 @@ export const runtime = 'nodejs'
 // Bodyless POST — the notificationId route param is the only input. Every
 // retry creates its own new Notification row (append, never mutate) so the
 // Notifications tab keeps a complete history of every attempt.
-export async function POST(_request: Request, { params }: { params: { notificationId: string } }) {
+export async function POST(_request: Request, props: { params: Promise<{ notificationId: string }> }) {
+  const params = await props.params;
   const auth = await requireAdminSession()
   if (!auth.ok) return auth.response
 
