@@ -36,9 +36,9 @@ export async function POST(_request: Request, props: { params: Promise<{ notific
         return NextResponse.json({ ok: false, error: 'This customer has already activated their account.' }, { status: 409 })
       }
       const { signCustomerPasswordSetupToken } = await import('@/lib/crafttrack/session')
-      const { SEO_BASE_URL } = await import('@/lib/seo')
+      const { getCraftTrackBaseUrl } = await import('@/lib/crafttrack/base-url')
       const token = await signCustomerPasswordSetupToken(journey.order.customer.id)
-      const setupUrl = `${SEO_BASE_URL}/crafttrack/set-password?token=${encodeURIComponent(token)}`
+      const setupUrl = `${getCraftTrackBaseUrl()}/crafttrack/set-password?token=${encodeURIComponent(token)}`
       const result = await sendLoggedEmail({
         journeyId: journey.id,
         type: 'CUSTOMER_WELCOME',

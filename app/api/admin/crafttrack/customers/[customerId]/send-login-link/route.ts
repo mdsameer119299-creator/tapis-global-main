@@ -3,7 +3,7 @@ import { prisma } from '@/lib/prisma'
 import { requireAdminSession } from '@/lib/crafttrack/require-admin-session'
 import { signCustomerPasswordSetupToken } from '@/lib/crafttrack/session'
 import { sendPasswordSetupEmail } from '@/lib/crafttrack/notification-email'
-import { SEO_BASE_URL } from '@/lib/seo'
+import { getCraftTrackBaseUrl } from '@/lib/crafttrack/base-url'
 
 export const runtime = 'nodejs'
 
@@ -21,7 +21,7 @@ export async function POST(_request: Request, props: { params: Promise<{ custome
   }
 
   const token = await signCustomerPasswordSetupToken(customer.id)
-  const link = `${SEO_BASE_URL}/crafttrack/set-password?token=${encodeURIComponent(token)}`
+  const link = `${getCraftTrackBaseUrl()}/crafttrack/set-password?token=${encodeURIComponent(token)}`
 
   try {
     await sendPasswordSetupEmail({

@@ -77,3 +77,25 @@ ALTER TABLE "crafttrack_notifications"
   ADD CONSTRAINT "crafttrack_notifications_productionUpdateId_fkey"
   FOREIGN KEY ("productionUpdateId") REFERENCES "crafttrack_production_updates"("id")
   ON DELETE SET NULL ON UPDATE CASCADE;
+
+-- Follow the CraftTrack Data API hardening pattern (20261205000000): the new
+-- tables are reachable only through the server-side Prisma connection. RLS is
+-- enabled with no policies and no privileges are granted to PUBLIC, anon or
+-- authenticated, so they are not exposed through the Supabase Data API.
+-- Customer/admin access rules (published-only, own order only) are enforced
+-- in the server routes, never by direct browser access to these tables.
+REVOKE ALL ON TABLE "crafttrack_production_updates" FROM PUBLIC;
+REVOKE ALL ON TABLE "crafttrack_production_update_media" FROM PUBLIC;
+DO $$ BEGIN
+  IF EXISTS (SELECT 1 FROM pg_roles WHERE rolname = 'anon') THEN
+    REVOKE ALL ON TABLE "crafttrack_production_updates" FROM anon;
+    REVOKE ALL ON TABLE "crafttrack_production_update_media" FROM anon;
+  END IF;
+  IF EXISTS (SELECT 1 FROM pg_roles WHERE rolname = 'authenticated') THEN
+    REVOKE ALL ON TABLE "crafttrack_production_updates" FROM authenticated;
+    REVOKE ALL ON TABLE "crafttrack_production_update_media" FROM authenticated;
+  END IF;
+END $$;
+
+ALTER TABLE "crafttrack_production_updates" ENABLE ROW LEVEL SECURITY;
+ALTER TABLE "crafttrack_production_update_media" ENABLE ROW LEVEL SECURITY;

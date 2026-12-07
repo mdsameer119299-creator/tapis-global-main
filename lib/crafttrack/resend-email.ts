@@ -5,6 +5,20 @@
 
 export const DEFAULT_CRAFTTRACK_FROM = 'TAPIS GLOBAL CraftTrack <notifications@tapisglobalinternational.com>'
 
+/** Staging/preview safety net. Anywhere VERCEL_ENV is not exactly
+ * "production" (Preview, Development, local, unset) CraftTrack email is never
+ * delivered to the real recipient: it goes to a non-delivering sink instead
+ * (Resend's delivered@resend.dev test address unless CRAFTTRACK_EMAIL_SINK
+ * overrides it) and the subject records who it was meant for. Production is
+ * unchanged. */
+export const DEFAULT_EMAIL_SINK = 'delivered@resend.dev'
+
+export function resolveRecipient(to: string, subject: string, env: NodeJS.ProcessEnv = process.env): { to: string; subject: string } {
+  if (env.VERCEL_ENV === 'production') return { to, subject }
+  const sink = env.CRAFTTRACK_EMAIL_SINK?.trim() || DEFAULT_EMAIL_SINK
+  return { to: sink, subject: `[STAGING → ${to}] ${subject}` }
+}
+
 export type CraftTrackEmail = {
   to: string
   subject: string
@@ -23,6 +37,7 @@ export async function sendCraftTrackEmail({ to, subject, text, html }: CraftTrac
   }
 
   const from = process.env.CRAFTTRACK_EMAIL_FROM || DEFAULT_CRAFTTRACK_FROM
+  const target = resolveRecipient(to, subject)
 
   const response = await fetch('https://api.resend.com/emails', {
     method: 'POST',
@@ -30,7 +45,7 @@ export async function sendCraftTrackEmail({ to, subject, text, html }: CraftTrac
       Authorization: `Bearer ${apiKey}`,
       'Content-Type': 'application/json',
     },
-    body: JSON.stringify({ from, to: [to], subject, text, html }),
+    body: JSON.stringify({ from, to: [target.to], subject: target.subject, text, html }),
     cache: 'no-store',
   })
 

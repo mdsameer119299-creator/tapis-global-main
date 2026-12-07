@@ -1,4 +1,4 @@
-import { SEO_BASE_URL } from '@/lib/seo'
+import { getCraftTrackBaseUrl } from './base-url'
 import { sendCraftTrackEmail } from './resend-email'
 
 function escapeHtml(value: string): string {
@@ -24,7 +24,7 @@ type StagePublishedEmailInput = {
  * it, so a slow/failing mail provider can never block or roll back a
  * publish). Throws on failure — the caller catches, logs, and swallows. */
 export async function sendStagePublishedEmail(input: StagePublishedEmailInput): Promise<void> {
-  const dashboardUrl = `${SEO_BASE_URL}/crafttrack/dashboard/${encodeURIComponent(input.journey.orderNumber)}`
+  const dashboardUrl = `${getCraftTrackBaseUrl()}/crafttrack/dashboard/${encodeURIComponent(input.journey.orderNumber)}`
 
   const subject = `Your CraftTrack™ order has moved to a new stage`
 
@@ -173,7 +173,7 @@ type OrderSummaryEmailInput = {
 }
 
 export async function sendOrderSummaryEmail(input: OrderSummaryEmailInput): Promise<void> {
-  const dashboardUrl = `${SEO_BASE_URL}/crafttrack/dashboard/${encodeURIComponent(input.orderNumber)}`
+  const dashboardUrl = `${getCraftTrackBaseUrl()}/crafttrack/dashboard/${encodeURIComponent(input.orderNumber)}`
   const rows: Array<[string, string | null]> = [
     ['Product', input.productName],
     ['Category', input.category],
@@ -233,7 +233,7 @@ type ProductionUpdateEmailInput = {
 }
 
 export async function sendProductionUpdateEmail(input: ProductionUpdateEmailInput): Promise<void> {
-  const dashboardUrl = `${SEO_BASE_URL}/crafttrack/dashboard/${encodeURIComponent(input.orderNumber)}`
+  const dashboardUrl = `${getCraftTrackBaseUrl()}/crafttrack/dashboard/${encodeURIComponent(input.orderNumber)}`
   const date = input.occurredAt.toLocaleDateString('en-IN', { day: 'numeric', month: 'long', year: 'numeric' })
   const estimate = input.estimatedAt
     ? input.estimatedAt.toLocaleDateString('en-IN', { day: 'numeric', month: 'long', year: 'numeric' })

@@ -24,6 +24,9 @@ const realConsole = { log: console.log, error: console.error, warn: console.warn
 
 function resetEnv() {
   process.env.RESEND_API_KEY = FAKE_KEY
+  // These tests assert real recipients/links, i.e. production behaviour; the
+  // staging sink and preview base URL are covered in crafttrack-staging-safety.test.mjs.
+  process.env.VERCEL_ENV = 'production'
   delete process.env.CRAFTTRACK_EMAIL_FROM
   // Make sure nothing silently falls back to Gmail SMTP.
   delete process.env.SMTP_HOST

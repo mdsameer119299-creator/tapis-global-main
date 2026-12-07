@@ -20,6 +20,9 @@ const realFetch = globalThis.fetch
 
 function resetEnv() {
   process.env.RESEND_API_KEY = FAKE_KEY
+  // These tests assert real recipients/links, i.e. production behaviour; the
+  // staging sink and preview base URL are covered in crafttrack-staging-safety.test.mjs.
+  process.env.VERCEL_ENV = 'production'
   delete process.env.CRAFTTRACK_EMAIL_FROM
   // Set Gmail SMTP vars to prove they are ignored, not merely absent.
   process.env.SMTP_HOST = 'smtp.gmail.com'

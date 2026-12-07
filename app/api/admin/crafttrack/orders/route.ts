@@ -120,9 +120,9 @@ export async function POST(request: NextRequest) {
     if (!result.customer.passwordHash) {
       try {
         const { signCustomerPasswordSetupToken } = await import('@/lib/crafttrack/session')
-        const { SEO_BASE_URL } = await import('@/lib/seo')
+        const { getCraftTrackBaseUrl } = await import('@/lib/crafttrack/base-url')
         const token = await signCustomerPasswordSetupToken(result.customer.id)
-        const setupUrl = `${SEO_BASE_URL}/crafttrack/set-password?token=${encodeURIComponent(token)}`
+        const setupUrl = `${getCraftTrackBaseUrl()}/crafttrack/set-password?token=${encodeURIComponent(token)}`
         const welcome = await sendLoggedEmail({
           journeyId: result.journey.id,
           type: 'CUSTOMER_WELCOME',
