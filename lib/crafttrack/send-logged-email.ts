@@ -18,7 +18,8 @@ export async function sendLoggedEmail(input: Input): Promise<{ ok: boolean; skip
   try {
     const existing = await prisma.notification.findUnique({ where: { idempotencyKey: input.idempotencyKey } })
     if (existing?.status === 'SENT') return { ok: true, skipped: true }
-    if (existing?.status === 'PENDING') return { ok: false, skipped: true }
+    const pendingIsRecent = existing?.status === 'PENDING' && Date.now() - existing.sentAt.getTime() < 5 * 60 * 1000
+    if (pendingIsRecent) return { ok: false, skipped: true }
 
     const notification = existing
       ? await prisma.notification.update({

@@ -36,6 +36,7 @@ export type PublishedJourneyViewProps = {
       updatedAt: Date
       nextMilestone: string | null
       estimatedAt: Date | null
+      version: number
       media: Array<{ id: string; src: string; caption: string | null }>
     }>
   }>
@@ -248,8 +249,8 @@ export default function PublishedJourneyView({
                         {update.estimatedAt && (
                           <p className="text-2xs text-ink-m mt-1">Estimated date (subject to change): {update.estimatedAt.toLocaleDateString('en-IN', { day: 'numeric', month: 'short', year: 'numeric' })}</p>
                         )}
-                        {update.publishedAt && update.updatedAt > update.publishedAt && (
-                          <p className="text-2xs text-ink-m mt-3">Updated {update.updatedAt.toLocaleDateString('en-IN', { day: 'numeric', month: 'short', year: 'numeric' })}</p>
+                        {update.version > 1 && update.publishedAt && (
+                          <p className="text-2xs text-ink-m mt-3">Revised {update.publishedAt.toLocaleDateString('en-IN', { day: 'numeric', month: 'short', year: 'numeric' })}</p>
                         )}
                       </article>
                     ))}

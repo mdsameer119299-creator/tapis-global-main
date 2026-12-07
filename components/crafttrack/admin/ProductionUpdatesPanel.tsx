@@ -32,6 +32,7 @@ export default function ProductionUpdatesPanel({ stageId, onChange }: { stageId:
   const [nextMilestone, setNextMilestone] = useState('')
   const [estimatedAt, setEstimatedAt] = useState('')
   const [files, setFiles] = useState<File[]>([])
+  const [photoCaption, setPhotoCaption] = useState('')
   const [busy, setBusy] = useState(false)
   const [publishing, setPublishing] = useState(false)
   const [error, setError] = useState<string | null>(null)
@@ -58,6 +59,7 @@ export default function ProductionUpdatesPanel({ stageId, onChange }: { stageId:
     setNextMilestone('')
     setEstimatedAt('')
     setFiles([])
+    setPhotoCaption('')
     setError(null)
     setNotice('')
   }
@@ -70,6 +72,7 @@ export default function ProductionUpdatesPanel({ stageId, onChange }: { stageId:
     setNextMilestone(update.draftNextMilestone ?? '')
     setEstimatedAt(dateInput(update.draftEstimatedAt))
     setFiles([])
+    setPhotoCaption('')
     setError(null)
     setNotice('')
   }
@@ -103,6 +106,7 @@ export default function ProductionUpdatesPanel({ stageId, onChange }: { stageId:
       for (const file of files) {
         const form = new FormData()
         form.append('file', file)
+        if (photoCaption.trim()) form.append('caption', photoCaption.trim())
         const upload = await fetch(`/api/admin/crafttrack/updates/${updateId}/media`, { method: 'POST', body: form })
         const uploaded = await upload.json() as { ok: boolean; error?: string }
         if (!upload.ok || !uploaded.ok) throw new Error(uploaded.error ?? `Could not upload ${file.name}.`)
@@ -141,6 +145,14 @@ export default function ProductionUpdatesPanel({ stageId, onChange }: { stageId:
   }
 
   const selected = updates.find((update) => update.id === selectedId) ?? null
+  const hasUnsavedChanges = Boolean(selected && (
+    title !== selected.draftTitle ||
+    body !== selected.draftBody ||
+    occurredAt !== dateInput(selected.draftOccurredAt) ||
+    nextMilestone !== (selected.draftNextMilestone ?? '') ||
+    estimatedAt !== dateInput(selected.draftEstimatedAt) ||
+    files.length > 0
+  ))
 
   return (
     <section aria-labelledby="production-updates-heading">
@@ -180,6 +192,9 @@ export default function ProductionUpdatesPanel({ stageId, onChange }: { stageId:
               onChange={(e) => setFiles(Array.from(e.target.files ?? []))}
               className="block w-full text-xs text-ink-s file:mr-3 file:rounded-sm file:border-0 file:bg-ivory-d file:px-3 file:py-2 file:text-xs file:text-ink" />
             {files.length > 0 && <p className="text-2xs text-ink-m mt-2">{files.length} new image(s) selected</p>}
+            <div className="mt-3">
+              <AdminTextField label="Caption for selected photos (optional)" name="photo-caption" value={photoCaption} onChange={(e) => setPhotoCaption(e.target.value)} />
+            </div>
           </div>
           {selected?.media?.length ? (
             <div className="grid grid-cols-3 sm:grid-cols-4 gap-2">
@@ -195,8 +210,9 @@ export default function ProductionUpdatesPanel({ stageId, onChange }: { stageId:
         <div className="flex flex-wrap items-center gap-4 mt-6">
           <button type="button" onClick={saveDraft} disabled={busy || publishing}
             className="text-sm text-ink underline underline-offset-4 disabled:opacity-50">{busy ? 'Saving…' : 'Save draft'}</button>
-          <button type="button" onClick={publish} disabled={!selectedId || busy || publishing}
-            className="bg-ink text-gold-p rounded-sm px-5 py-2.5 text-sm disabled:opacity-50">{publishing ? 'Publishing…' : selected?.publishedAt ? 'Publish revision' : 'Publish update'}</button>
+          <button type="button" onClick={publish} disabled={!selectedId || hasUnsavedChanges || busy || publishing}
+            title={hasUnsavedChanges ? 'Save your changes before publishing.' : undefined}
+            className="bg-ink text-gold-p rounded-sm px-5 py-2.5 text-sm disabled:opacity-50">{publishing ? 'Publishing…' : hasUnsavedChanges ? 'Save changes before publishing' : selected?.publishedAt ? 'Publish revision' : 'Publish update'}</button>
         </div>
       </div>
     </section>

@@ -31,6 +31,7 @@ type PublishedJourneyRow = {
       publishedNextMilestone: string | null
       publishedEstimatedAt: Date | null
       updatedAt: Date
+      version: number
       media: Array<{ id: string; caption: string | null }>
     }>
   }>
@@ -141,6 +142,7 @@ export async function getPublishedJourneyView(journeyId: string, injectedDb?: Jo
         updatedAt: update.updatedAt,
         nextMilestone: update.publishedNextMilestone,
         estimatedAt: update.publishedEstimatedAt,
+        version: update.version,
         media: update.media.map((item) => ({
           id: item.id,
           src: `/api/crafttrack/production-update-media/${item.id}`,
