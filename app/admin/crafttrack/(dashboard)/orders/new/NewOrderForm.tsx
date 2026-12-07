@@ -26,7 +26,9 @@ export default function NewOrderForm({ templates, products }: Props) {
   // Keep the general template as a safe default; selecting a rug category
   // below switches to its seeded manufacturing journey when available.
   const [journeyTemplateId, setJourneyTemplateId] = useState(
-    templates.find((template) => template.name === 'Standard Luxury Manufacturing Journey')?.id ?? templates[0]?.id ?? '',
+    templates.find((template) => template.name === 'Hand Tufted Manufacturing Journey')?.id ??
+    templates.find((template) => template.name === 'Standard Luxury Manufacturing Journey')?.id ??
+    templates[0]?.id ?? '',
   )
   const [error, setError] = useState<string | null>(null)
   const [busy, setBusy] = useState(false)

@@ -3,10 +3,9 @@
 // to re-run — upserts on email, so it won't create duplicates or clobber a
 // password that's already been changed via the admin UI after first login.
 //
-// Also seeds the one v1 Journey Template ("Standard Luxury Manufacturing
-// Journey") and its 6 stages — without this, the admin has no template to
-// select when creating an order (see docs/CRAFTTRACK-PRODUCT-DESIGN.md §5).
-// Also idempotent — upserts on template name, safe to re-run.
+// Seeds the general manufacturing template plus category-specific rug
+// manufacturing templates. Existing templates and existing journeys are
+// never rewritten; new templates are created only when missing.
 //
 // Run with: npx prisma db seed
 
@@ -31,8 +30,13 @@ async function seedAdminUser() {
   const password = process.env.ADMIN_SEED_PASSWORD
 
   if (!email || !password) {
+    const existingAdmins = await prisma.adminUser.count()
+    if (existingAdmins > 0) {
+      console.log('An admin account already exists — skipping admin creation and continuing with journey templates.')
+      return
+    }
     throw new Error(
-      'ADMIN_SEED_EMAIL and ADMIN_SEED_PASSWORD must be set (see docs/CRAFTTRACK-SETUP.md) before seeding.',
+      'ADMIN_SEED_EMAIL and ADMIN_SEED_PASSWORD must be set (see docs/CRAFTTRACK-SETUP.md) before creating the first admin.',
     )
   }
 
