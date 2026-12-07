@@ -35,3 +35,5 @@ jobs:
         run: npx prisma validate
       - name: Run CraftTrack regression and feature tests
         run: npm run test:crafttrack
+      - name: Type-check the application
+        run: npx tsc --noEmit

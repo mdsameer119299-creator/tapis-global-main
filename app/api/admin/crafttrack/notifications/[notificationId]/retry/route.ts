@@ -7,11 +7,11 @@ import { sendProductionUpdateEmail, sendWelcomeEmail, sendOrderSummaryEmail } fr
 
 export const runtime = 'nodejs'
 
-// Bodyless POST — the notificationId route param is the only input. Every
-// retry creates its own new Notification row (append, never mutate) so the
-// Notifications tab keeps a complete history of every attempt.
+// Bodyless POST — the notificationId route param is the only input.
+// Stage-published retries append a new attempt row; idempotent welcome,
+// order-summary and production-update retries reuse their reserved row.
 export async function POST(_request: Request, props: { params: Promise<{ notificationId: string }> }) {
-  const params = await props.params;
+  const params = await props.params
   const auth = await requireAdminSession()
   if (!auth.ok) return auth.response
 
