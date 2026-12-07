@@ -115,7 +115,7 @@ export default function NewOrderForm({ templates, products }: Props) {
 
       <div className="border-t border-ivory-k pt-5">
         <h2 className="font-display text-lg text-ink mb-1">Carpet specifications</h2>
-        <p className="text-xs text-ink-m mb-4">Enter only confirmed details. These will appear in the customer's order email.</p>
+        <p className="text-xs text-ink-m mb-4">Enter only confirmed details. These will appear in the customer&apos;s order email.</p>
         <div className="flex flex-col gap-4">
           <AdminSelect
             label="Product category"
