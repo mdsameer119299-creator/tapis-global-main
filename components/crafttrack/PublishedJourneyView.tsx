@@ -27,7 +27,7 @@ export type PublishedJourneyViewProps = {
     publishedStatus: StageStatus | null
     publishedAt: Date | null
     media: Array<{ id: string; url: string; caption: string | null; isHero: boolean }>
-    productionUpdates: Array<{
+    productionUpdates?: Array<{
       id: string
       title: string
       body: string
@@ -219,10 +219,10 @@ export default function PublishedJourneyView({
                   <p className="text-sm text-ink-s leading-relaxed mb-4">{stage.publishedMessage}</p>
                 )}
 
-                {stage.productionUpdates.length > 0 && (
+                {(stage.productionUpdates?.length ?? 0) > 0 && (
                   <section className="mt-6 space-y-5" aria-label={`Progress updates for ${stage.publishedName}`}>
                     <h3 className="font-display text-lg text-ink">Production updates</h3>
-                    {stage.productionUpdates.map((update) => (
+                    {(stage.productionUpdates ?? []).map((update) => (
                       <article key={update.id} className="border border-ivory-k bg-white rounded-sm p-4 sm:p-5">
                         <div className="flex flex-wrap items-start justify-between gap-2 mb-2">
                           <h4 className="text-base text-ink font-medium">{update.title}</h4>

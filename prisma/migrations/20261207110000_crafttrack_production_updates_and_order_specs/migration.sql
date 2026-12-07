@@ -60,8 +60,8 @@ CREATE INDEX "crafttrack_notifications_productionUpdateId_idx"
   ON "crafttrack_notifications"("productionUpdateId");
 CREATE INDEX "crafttrack_production_updates_stageId_idx"
   ON "crafttrack_production_updates"("stageId");
-CREATE INDEX "crafttrack_production_updates_stageId_isPublished_occurredAt_idx"
-  ON "crafttrack_production_updates"("stageId", "isPublished", "occurredAt");
+CREATE INDEX "crafttrack_production_updates_stageId_publishedAt_draftOccurredAt_idx"
+  ON "crafttrack_production_updates"("stageId", "publishedAt", "draftOccurredAt");
 CREATE INDEX "crafttrack_production_update_media_updateId_idx"
   ON "crafttrack_production_update_media"("updateId");
 
