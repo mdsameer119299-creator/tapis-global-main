@@ -29,3 +29,5 @@ DO $$ BEGIN
     REVOKE ALL ON TABLE "crafttrack_admin_password_reset_tokens" FROM authenticated;
   END IF;
 END $$;
+
+ALTER TABLE "crafttrack_admin_password_reset_tokens" ENABLE ROW LEVEL SECURITY;
