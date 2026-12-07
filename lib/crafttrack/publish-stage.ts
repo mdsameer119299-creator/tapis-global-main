@@ -58,6 +58,27 @@ export async function publishStage(tx: TxClient, input: PublishStageInput) {
   const journeyStages = stage.journey.stages
   const isLastStage = journeyStages[journeyStages.length - 1]?.id === input.stageId
 
+  // Advance the journey's current-stage pointer to this stage on its FIRST
+  // publish, when it is further along than the stage currently marked
+  // current (or nothing is current yet). This keeps Journey.currentStageId —
+  // what the admin header, order pages and the customer's order list show —
+  // in step with what was just published and announced by email, in the same
+  // transaction. Re-publishing (editing) a stage never moves the pointer, and
+  // publishing an earlier stage out of order never moves it backwards; the
+  // admin's "Set as current stage" action stays available for manual changes.
+  const currentStageId = stage.journey.currentStageId ?? null
+  const currentSequence = journeyStages.find((s: { id: string; sequence: number }) => s.id === currentStageId)?.sequence
+  const advancesCurrentStage = isFirstPublish && (currentSequence === undefined || stage.sequence > currentSequence)
+
+  if (advancesCurrentStage) {
+    await tx.journey.update({
+      where: { id: stage.journeyId },
+      data: { currentStageId: input.stageId },
+    })
+  }
+
+  const isCurrentStage = advancesCurrentStage || currentStageId === input.stageId
+
   if (isLastStage && updated.publishedStatus === 'COMPLETE') {
     await tx.journey.update({
       where: { id: stage.journeyId },
@@ -68,5 +89,5 @@ export async function publishStage(tx: TxClient, input: PublishStageInput) {
     })
   }
 
-  return { stage: updated, isFirstPublish, journeyId: stage.journeyId }
+  return { stage: updated, isFirstPublish, isCurrentStage, journeyId: stage.journeyId }
 }
