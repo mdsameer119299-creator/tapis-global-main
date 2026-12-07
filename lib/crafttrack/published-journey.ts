@@ -133,7 +133,7 @@ export async function getPublishedJourneyView(journeyId: string, injectedDb?: Jo
       publishedStatus: stage.publishedAt ? stage.publishedStatus : null,
       publishedAt: stage.publishedAt,
       media: stage.publishedAt ? stage.media.map((m) => ({ id: m.id, url: m.url, caption: m.caption, isHero: m.isHero })) : [],
-      productionUpdates: stage.productionUpdates.map((update) => ({
+      productionUpdates: (stage.productionUpdates ?? []).map((update) => ({
         id: update.id,
         title: update.publishedTitle ?? '',
         body: update.publishedBody ?? '',

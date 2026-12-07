@@ -58,6 +58,30 @@ const allJourneyMedia = [
   { id: 'jm-3', journeyId: JOURNEY_ID, role: 'CARE_GUIDE', url: 'https://blob/care-guide.pdf', altText: null, isPublished: true },
 ]
 
+const allProductionUpdates = [
+  {
+    id: 'pu-1', stageId: 'stage-1', publishedTitle: 'Yarn preparation complete',
+    publishedBody: 'The selected yarns have been prepared.', publishedOccurredAt: new Date('2026-01-03'),
+    publishedAt: new Date('2026-01-04'), publishedNextMilestone: 'Loom setup',
+    publishedEstimatedAt: new Date('2026-01-06'), updatedAt: new Date('2026-01-04'), version: 1,
+  },
+  {
+    id: 'pu-draft', stageId: 'stage-1', publishedTitle: null, publishedBody: null,
+    publishedOccurredAt: null, publishedAt: null, publishedNextMilestone: null,
+    publishedEstimatedAt: null, updatedAt: new Date('2026-01-05'), version: 0,
+  },
+  {
+    id: 'pu-upcoming', stageId: 'stage-2', publishedTitle: 'Not yet published',
+    publishedBody: 'This must remain hidden.', publishedOccurredAt: new Date('2026-01-05'),
+    publishedAt: null, publishedNextMilestone: null, publishedEstimatedAt: null,
+    updatedAt: new Date('2026-01-05'), version: 0,
+  },
+]
+const allProductionUpdateMedia = [
+  { id: 'pum-1', updateId: 'pu-1', caption: 'Yarn colours', isPublished: true },
+  { id: 'pum-2', updateId: 'pu-1', caption: 'Draft image', isPublished: false },
+]
+
 function fakeDb() {
   return {
     journey: {
@@ -66,6 +90,8 @@ function fakeDb() {
 
         const mediaWhere = args.include.media.where
         const stageMediaWhere = args.include.stages.include.media.where
+        const updateWhere = args.include.stages.include.productionUpdates.where
+        const updateMediaWhere = args.include.stages.include.productionUpdates.include.media.where
 
         const media = allJourneyMedia.filter(
           (m) => m.journeyId === args.where.id && (mediaWhere.isPublished === undefined || m.isPublished === mediaWhere.isPublished),
@@ -79,11 +105,26 @@ function fakeDb() {
             media: allStageMedia.filter(
               (m) => m.stageId === s.id && (stageMediaWhere.isPublished === undefined || m.isPublished === stageMediaWhere.isPublished),
             ),
+            productionUpdates: allProductionUpdates
+              .filter((update) => update.stageId === s.id && (updateWhere.publishedAt?.not !== null || update.publishedAt !== null))
+              .map((update) => ({
+                ...update,
+                media: allProductionUpdateMedia.filter(
+                  (m) => m.updateId === update.id && (updateMediaWhere.isPublished === undefined || m.isPublished === updateMediaWhere.isPublished),
+                ),
+              })),
           }))
 
         return {
           productName: 'Premium Hand Tufted Carpet',
           productSlug: 'hand-tufted-carpet',
+          category: 'Hand Tufted Rug',
+          size: '8 × 10 ft',
+          quantity: 1,
+          material: 'Wool',
+          colour: 'Ivory',
+          designReference: null,
+          specificationNotes: null,
           completedAt: null,
           order: { orderNumber: 'TGI-2026-0158' },
           media,
@@ -110,9 +151,14 @@ function fakeDb() {
   ok('an unpublished stage never exposes a status', upcoming.publishedStatus === null)
   ok('an unpublished stage has publishedAt: null (the "upcoming" signal)', upcoming.publishedAt === null)
   ok('an unpublished stage never exposes its media, even if a row is flagged isPublished', upcoming.media.length === 0)
+  ok('an unpublished stage never exposes production updates', upcoming.productionUpdates.length === 0)
 
   const stage1 = view.stages.find((s) => s.id === 'stage-1')
   ok('a published stage only shows its published images', stage1.media.length === 1 && stage1.media[0].id === 'sm-1')
+  ok('a stage only shows published production updates', stage1.productionUpdates.length === 1 && stage1.productionUpdates[0].id === 'pu-1')
+  ok('production update uses its published title and description', stage1.productionUpdates[0].title === 'Yarn preparation complete' && stage1.productionUpdates[0].body === 'The selected yarns have been prepared.')
+  ok('production update includes only published photos', stage1.productionUpdates[0].media.length === 1 && stage1.productionUpdates[0].media[0].id === 'pum-1')
+  ok('production update photos use the authenticated customer media route', stage1.productionUpdates[0].media[0].src === '/api/crafttrack/production-update-media/pum-1')
   ok('the unpublished (draft) image on a published stage never appears', !stage1.media.some((m) => m.id === 'sm-2'))
 
   const stage3 = view.stages.find((s) => s.id === 'stage-3')
