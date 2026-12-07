@@ -52,7 +52,7 @@ export async function POST(request: NextRequest) {
       }),
     ])
 
-    const baseUrl = (process.env.NEXT_PUBLIC_SITE_URL || request.nextUrl.origin).replace(/\/$/, '')
+    const baseUrl = (process.env.VERCEL_ENV === 'production' ? (process.env.NEXT_PUBLIC_SITE_URL || request.nextUrl.origin) : request.nextUrl.origin).replace(/\/$/, '')
     const resetUrl = `${baseUrl}/admin/crafttrack/reset-password?token=${encodeURIComponent(token)}`
 
     try {
