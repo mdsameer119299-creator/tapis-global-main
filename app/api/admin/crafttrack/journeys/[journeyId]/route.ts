@@ -45,7 +45,17 @@ export async function PATCH(request: Request, props: { params: Promise<{ journey
 
   const journey = await prisma.journey.update({
     where: { id: params.journeyId },
-    data: { productName: parsed.data.productName, productSlug: parsed.data.productSlug ?? null },
+    data: {
+      productName: parsed.data.productName,
+      productSlug: parsed.data.productSlug ?? null,
+      category: parsed.data.category ?? null,
+      size: parsed.data.size ?? null,
+      quantity: parsed.data.quantity,
+      material: parsed.data.material ?? null,
+      colour: parsed.data.colour ?? null,
+      designReference: parsed.data.designReference ?? null,
+      specificationNotes: parsed.data.specificationNotes ?? null,
+    },
   })
 
   return NextResponse.json({ ok: true, journey })

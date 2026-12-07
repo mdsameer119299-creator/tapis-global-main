@@ -119,3 +119,102 @@ export async function sendPasswordSetupEmail(input: PasswordSetupEmailInput): Pr
     html,
   })
 }
+
+
+type WelcomeEmailInput = {
+  customerName: string
+  customerEmail: string
+  setupUrl: string
+}
+
+export async function sendWelcomeEmail(input: WelcomeEmailInput): Promise<void> {
+  const name = escapeHtml(input.customerName)
+  const url = escapeHtml(input.setupUrl)
+  const subject = 'Welcome to TAPIS GLOBAL CraftTrack'
+  const text = `Dear ${input.customerName},
+
+Welcome to TAPIS GLOBAL CraftTrack — your private window into the making of your order.
+
+Set up your secure login to view production milestones, dated updates, photographs and dispatch information as they become available.
+
+Activate your account: ${input.setupUrl}
+
+This one-time setup link expires in 24 hours. If you were not expecting this email, please contact TAPIS GLOBAL.`
+  const html = `
+<!DOCTYPE html><html><body style="margin:0;padding:0;background:#F8F4EE;font-family:Georgia,'Times New Roman',serif;color:#1A1310;">
+<div style="max-width:560px;margin:0 auto;padding:32px 18px;">
+  <div style="background:#fff;border:1px solid #E0D3BC;">
+    <div style="background:#1A1310;padding:26px;text-align:center;"><div style="font-size:20px;letter-spacing:1px;color:#C09B4A;">TAPIS GLOBAL</div><div style="font-size:11px;letter-spacing:3px;color:#EDD99A;margin-top:5px;">CRAFTTRACK</div></div>
+    <div style="padding:34px 30px;">
+      <p style="font-size:15px;line-height:1.7;">Dear ${name},</p>
+      <h1 style="font-size:25px;font-weight:normal;line-height:1.25;">Your order has a story. Follow every step.</h1>
+      <p style="font-size:15px;line-height:1.8;color:#5B4A3D;">Welcome to CraftTrack, your private window into the making of your TAPIS GLOBAL order. Follow production milestones, dated updates, photographs and dispatch information as they become available.</p>
+      <p style="text-align:center;margin:30px 0;"><a href="${url}" style="display:inline-block;background:#1A1310;color:#EDD99A;padding:14px 28px;text-decoration:none;font-size:14px;">Activate your CraftTrack account</a></p>
+      <p style="font-size:12px;line-height:1.7;color:#8A7362;">This secure one-time link expires in 24 hours. If you were not expecting this email, you can ignore it or contact TAPIS GLOBAL.</p>
+    </div>
+    <div style="border-top:1px solid #E0D3BC;padding:18px 30px;text-align:center;font-size:11px;color:#8A7362;">TAPIS GLOBAL INTERNATIONAL PVT LTD</div>
+  </div>
+</div></body></html>`
+  await sendCraftTrackEmail({ to: input.customerEmail, subject, text, html })
+}
+
+type OrderSummaryEmailInput = {
+  customerName: string
+  customerEmail: string
+  orderNumber: string
+  productName: string
+  category: string | null
+  size: string | null
+  quantity: number
+  material: string | null
+  colour: string | null
+  designReference: string | null
+  specificationNotes: string | null
+}
+
+export async function sendOrderSummaryEmail(input: OrderSummaryEmailInput): Promise<void> {
+  const dashboardUrl = `${SEO_BASE_URL}/crafttrack/dashboard/${encodeURIComponent(input.orderNumber)}`
+  const rows: Array<[string, string | null]> = [
+    ['Product', input.productName],
+    ['Category', input.category],
+    ['Size / dimensions', input.size],
+    ['Quantity', String(input.quantity)],
+    ['Material / fibre', input.material],
+    ['Colour', input.colour],
+    ['Design reference', input.designReference],
+    ['Additional specifications', input.specificationNotes],
+  ]
+  const details = rows.filter(([, value]) => value !== null && value !== '').map(([label, value]) =>
+    `<tr><td style="padding:10px 12px;border-bottom:1px solid #E8E0D5;color:#8A7362;width:42%;font-size:13px;">${escapeHtml(label)}</td><td style="padding:10px 12px;border-bottom:1px solid #E8E0D5;color:#1A1310;font-size:13px;">${escapeHtml(value ?? '')}</td></tr>`,
+  ).join('')
+  const subject = `Your TAPIS GLOBAL order details — ${input.orderNumber}`
+  const text = [
+    `Dear ${input.customerName},`,
+    '',
+    'Thank you for choosing TAPIS GLOBAL. Here is the specification summary recorded for your order.',
+    `Order number: ${input.orderNumber}`,
+    ...rows.filter(([, value]) => value !== null && value !== '').map(([label, value]) => `${label}: ${value}`),
+    '',
+    `Follow your order: ${dashboardUrl}`,
+    '',
+    'If any specification needs correction, please contact our team.',
+  ].join('\n')
+  const html = `
+<!DOCTYPE html><html><body style="margin:0;padding:0;background:#F8F4EE;font-family:Georgia,'Times New Roman',serif;color:#1A1310;">
+<div style="max-width:560px;margin:0 auto;padding:32px 18px;">
+  <div style="background:#fff;border:1px solid #E0D3BC;">
+    <div style="background:#1A1310;padding:24px;text-align:center;"><div style="font-size:19px;color:#C09B4A;">TAPIS GLOBAL</div><div style="font-size:10px;letter-spacing:3px;color:#EDD99A;margin-top:5px;">CRAFTTRACK ORDER SUMMARY</div></div>
+    <div style="padding:30px;">
+      <p style="font-size:14px;line-height:1.7;">Dear ${escapeHtml(input.customerName)},</p>
+      <h1 style="font-size:23px;font-weight:normal;margin:0 0 8px;">Your order details</h1>
+      <p style="font-size:12px;color:#8A7362;margin:0 0 20px;">Order ${escapeHtml(input.orderNumber)}</p>
+      <p style="font-size:14px;line-height:1.7;color:#5B4A3D;">Thank you for choosing TAPIS GLOBAL. Please review the specifications recorded for your piece below.</p>
+      <table role="presentation" cellpadding="0" cellspacing="0" style="width:100%;border-collapse:collapse;background:#FCFAF7;">${details}</table>
+      <p style="text-align:center;margin:28px 0;"><a href="${escapeHtml(dashboardUrl)}" style="display:inline-block;background:#1A1310;color:#EDD99A;padding:13px 26px;text-decoration:none;font-size:14px;">View your CraftTrack order</a></p>
+      <p style="font-size:12px;line-height:1.7;color:#8A7362;">Please contact our team if any detail needs correction. Only the specifications listed above have been recorded; fields not supplied are intentionally omitted.</p>
+    </div>
+    <div style="border-top:1px solid #E0D3BC;padding:18px 24px;text-align:center;font-size:11px;color:#8A7362;">TAPIS GLOBAL INTERNATIONAL PVT LTD</div>
+  </div>
+</div></body></html>`
+  await sendCraftTrackEmail({ to: input.customerEmail, subject, text, html })
+}

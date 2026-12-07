@@ -77,6 +77,8 @@ export async function POST(request: NextRequest) {
         customerId = customer.id
       }
 
+      const customer = await tx.customer.findUniqueOrThrow({ where: { id: customerId } })
+
       let order
       for (let attempt = 0; attempt < ORDER_NUMBER_MAX_ATTEMPTS; attempt++) {
         try {
@@ -96,13 +98,71 @@ export async function POST(request: NextRequest) {
         journeyTemplateId: input.journeyTemplateId,
         productName: input.productName,
         productSlug: input.productSlug,
+        category: input.category,
+        size: input.size,
+        quantity: input.quantity,
+        material: input.material,
+        colour: input.colour,
+        designReference: input.designReference,
+        specificationNotes: input.specificationNotes,
         actor,
       })
 
-      return { order, journey }
+      return { order, journey, customer }
     })
 
-    return NextResponse.json({ ok: true, order: result.order, journey: result.journey }, { status: 201 })
+    // Email delivery happens only after the order transaction commits. A mail
+    // provider outage must never roll back a valid order or journey.
+    const { sendLoggedEmail } = await import('@/lib/crafttrack/send-logged-email')
+    const { sendWelcomeEmail, sendOrderSummaryEmail } = await import('@/lib/crafttrack/notification-email')
+    const emailResults: Record<string, 'SENT' | 'FAILED' | 'SKIPPED'> = {}
+
+    if (!result.customer.passwordHash) {
+      try {
+        const { signCustomerPasswordSetupToken } = await import('@/lib/crafttrack/session')
+        const { SEO_BASE_URL } = await import('@/lib/seo')
+        const token = await signCustomerPasswordSetupToken(result.customer.id)
+        const setupUrl = `${SEO_BASE_URL}/crafttrack/set-password?token=${encodeURIComponent(token)}`
+        const welcome = await sendLoggedEmail({
+          journeyId: result.journey.id,
+          type: 'CUSTOMER_WELCOME',
+          recipientEmail: result.customer.email,
+          idempotencyKey: `customer-welcome:${result.customer.id}`,
+          subject: 'Welcome to TAPIS GLOBAL CraftTrack',
+          send: () => sendWelcomeEmail({ customerName: result.customer.name, customerEmail: result.customer.email, setupUrl }),
+        })
+        emailResults.welcome = welcome.ok ? (welcome.skipped ? 'SKIPPED' : 'SENT') : 'FAILED'
+      } catch (err) {
+        console.error('[crafttrack] welcome email setup failed', err)
+        emailResults.welcome = 'FAILED'
+      }
+    } else {
+      emailResults.welcome = 'SKIPPED'
+    }
+
+    const summary = await sendLoggedEmail({
+      journeyId: result.journey.id,
+      type: 'ORDER_SUMMARY',
+      recipientEmail: result.customer.email,
+      idempotencyKey: `order-summary:${result.order.id}`,
+      subject: `Your TAPIS GLOBAL order details — ${result.order.orderNumber}`,
+      send: () => sendOrderSummaryEmail({
+        customerName: result.customer.name,
+        customerEmail: result.customer.email,
+        orderNumber: result.order.orderNumber,
+        productName: result.journey.productName,
+        category: result.journey.category,
+        size: result.journey.size,
+        quantity: result.journey.quantity,
+        material: result.journey.material,
+        colour: result.journey.colour,
+        designReference: result.journey.designReference,
+        specificationNotes: result.journey.specificationNotes,
+      }),
+    })
+    emailResults.orderSummary = summary.ok ? (summary.skipped ? 'SKIPPED' : 'SENT') : 'FAILED'
+
+    return NextResponse.json({ ok: true, order: result.order, journey: result.journey, emailResults }, { status: 201 })
   } catch (err) {
     console.error('[crafttrack] order creation failed', err)
     return NextResponse.json({ ok: false, error: 'Could not create the order. Please try again.' }, { status: 500 })

@@ -7,6 +7,13 @@ type CreateJourneyWithStagesInput = {
   journeyTemplateId: string
   productName: string
   productSlug?: string | null
+  category?: string | null
+  size?: string | null
+  quantity?: number
+  material?: string | null
+  colour?: string | null
+  designReference?: string | null
+  specificationNotes?: string | null
   actor: string
 }
 
@@ -41,6 +48,13 @@ export async function createJourneyWithStages(tx: TxClient, input: CreateJourney
       journeyTemplateId: template.id,
       productName: input.productName,
       productSlug: input.productSlug ?? null,
+      category: input.category ?? null,
+      size: input.size ?? null,
+      quantity: input.quantity ?? 1,
+      material: input.material ?? null,
+      colour: input.colour ?? null,
+      designReference: input.designReference ?? null,
+      specificationNotes: input.specificationNotes ?? null,
     },
   })
 
