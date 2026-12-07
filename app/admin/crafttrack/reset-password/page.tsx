@@ -2,12 +2,13 @@
 
 import { useState } from 'react'
 import Link from 'next/link'
-import { useSearchParams } from 'next/navigation'
 import AdminTextField from '@/components/crafttrack/admin/AdminTextField'
 
 export default function CraftTrackResetPasswordPage() {
-  const searchParams = useSearchParams()
-  const token = searchParams.get('token') || ''
+  const [token, setToken] = useState('')
+  useState(() => {
+    if (typeof window !== 'undefined') setToken(new URLSearchParams(window.location.search).get('token') || '')
+  })
   const [password, setPassword] = useState('')
   const [confirm, setConfirm] = useState('')
   const [busy, setBusy] = useState(false)
