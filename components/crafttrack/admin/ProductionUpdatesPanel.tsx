@@ -146,13 +146,12 @@ export default function ProductionUpdatesPanel({ stageId, onChange }: { stageId:
   }
 
   const selected = updates.find((update) => update.id === selectedId) ?? null
-  const hasUnsavedChanges = Boolean(selected && (
+  const hasUnsavedChanges = files.length > 0 || Boolean(selected && (
     title !== selected.draftTitle ||
     body !== selected.draftBody ||
     occurredAt !== dateInput(selected.draftOccurredAt) ||
     nextMilestone !== (selected.draftNextMilestone ?? '') ||
-    estimatedAt !== dateInput(selected.draftEstimatedAt) ||
-    files.length > 0
+    estimatedAt !== dateInput(selected.draftEstimatedAt)
   ))
 
   return (
