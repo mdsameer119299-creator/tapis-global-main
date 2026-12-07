@@ -1,8 +1,8 @@
 import { NextResponse } from 'next/server'
-import { put } from '@vercel/blob'
 import { randomUUID } from 'node:crypto'
 import { prisma } from '@/lib/prisma'
 import { requireAdminSession, actorEmail } from '@/lib/crafttrack/require-admin-session'
+import { putPrivateMedia, resolveMediaStorage } from '@/lib/crafttrack/media-storage'
 
 export const runtime = 'nodejs'
 
@@ -12,8 +12,9 @@ export async function POST(request: Request, { params }: { params: { updateId: s
   const auth = await requireAdminSession()
   if (!auth.ok) return auth.response
 
-  const token = process.env.CRAFTTRACK_PRIVATE_BLOB_READ_WRITE_TOKEN
-  if (!token) {
+  const storage = resolveMediaStorage()
+  if (!storage.ok) {
+    console.error('[crafttrack] private media storage unavailable:', storage.reason)
     return NextResponse.json({ ok: false, error: 'Private CraftTrack photo storage is not configured on this environment.' }, { status: 503 })
   }
 
@@ -34,10 +35,10 @@ export async function POST(request: Request, { params }: { params: { updateId: s
   }
 
   try {
-    const blob = await put(
+    const blob = await putPrivateMedia(
+      storage,
       `crafttrack/production-updates/${update.id}/${randomUUID()}-${file.name.replace(/[^a-zA-Z0-9._-]/g, '-')}`,
       file,
-      { access: 'private', token },
     )
     const captionValue = formData?.get('caption')
     const caption = typeof captionValue === 'string' ? captionValue.trim().slice(0, 300) : ''

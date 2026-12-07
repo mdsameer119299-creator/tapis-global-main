@@ -1,15 +1,18 @@
-import { get } from '@vercel/blob'
+import { getPrivateMedia, resolveMediaStorage } from '@/lib/crafttrack/media-storage'
 
 export async function getCraftTrackPrivateMediaResponse(blobPath: string): Promise<Response> {
-  const token = process.env.CRAFTTRACK_PRIVATE_BLOB_READ_WRITE_TOKEN
-  if (!token) return new Response('Private media storage is not configured.', { status: 503 })
+  const config = resolveMediaStorage()
+  if (!config.ok) {
+    console.error('[crafttrack] private media storage unavailable:', config.reason)
+    return new Response('Private media storage is not configured.', { status: 503 })
+  }
 
-  const result = await get(blobPath, { access: 'private', token })
-  if (!result || result.statusCode !== 200) return new Response('Media not found.', { status: 404 })
+  const media = await getPrivateMedia(config, blobPath)
+  if (!media) return new Response('Media not found.', { status: 404 })
 
-  return new Response(result.stream, {
+  return new Response(media.stream, {
     headers: {
-      'Content-Type': result.blob.contentType || 'application/octet-stream',
+      'Content-Type': media.contentType || 'application/octet-stream',
       'Cache-Control': 'private, no-store, max-age=0',
       'X-Content-Type-Options': 'nosniff',
     },
