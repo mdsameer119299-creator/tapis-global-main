@@ -1,13 +1,6 @@
-import { prisma } from '@/lib/prisma'
-import type { NotificationType } from '@prisma/client'
+import type { NotificationType, PrismaClient } from '@prisma/client'
 
-type NotificationDb = {
-  notification: {
-    findUnique(args: { where: { idempotencyKey: string } }): Promise<any>
-    create(args: { data: Record<string, unknown> }): Promise<any>
-    update(args: { where: { id: string }; data: Record<string, unknown> }): Promise<any>
-  }
-}
+type NotificationDb = Pick<PrismaClient, 'notification'>
 
 type Input = {
   journeyId: string
@@ -22,7 +15,7 @@ type Input = {
 /** Reserves a delivery row before sending so duplicate requests cannot
  * dispatch the same email concurrently. Provider failures remain retryable. */
 export async function sendLoggedEmail(input: Input, deps: { db?: NotificationDb } = {}): Promise<{ ok: boolean; skipped?: boolean }> {
-  const db = deps.db ?? prisma
+  const db = deps.db ?? (await import('@/lib/prisma')).prisma
   let notificationId: string
   try {
     const existing = await db.notification.findUnique({ where: { idempotencyKey: input.idempotencyKey } })
