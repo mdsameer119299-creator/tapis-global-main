@@ -25,8 +25,9 @@ export async function POST(request: Request, { params }: { params: { updateId: s
   if (!file || !(file instanceof File)) {
     return NextResponse.json({ ok: false, error: 'Choose an image to upload.' }, { status: 400 })
   }
-  if (!file.type.startsWith('image/')) {
-    return NextResponse.json({ ok: false, error: 'Only image files are supported.' }, { status: 400 })
+  const allowedTypes = new Set(['image/jpeg', 'image/png', 'image/webp', 'image/avif', 'image/gif'])
+  if (!allowedTypes.has(file.type)) {
+    return NextResponse.json({ ok: false, error: 'Use a JPG, PNG, WebP, AVIF or GIF image.' }, { status: 400 })
   }
   if (file.size > MAX_FILE_BYTES) {
     return NextResponse.json({ ok: false, error: 'Each image must be 8MB or smaller.' }, { status: 400 })

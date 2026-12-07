@@ -237,7 +237,7 @@ export default function PublishedJourneyView({
                             {update.media.map((photo) => (
                               <figure key={photo.id} className="min-w-0">
                                 {/* eslint-disable-next-line @next/next/no-img-element -- authenticated private-media proxy */}
-                                <img src={photo.src} alt={photo.caption ?? update.title} loading="lazy" className="w-full aspect-square object-cover rounded-sm bg-ivory-d" />
+                                <img src={mode === 'customer' ? photo.src : `/api/admin/crafttrack/updates/media/${photo.id}`} alt={photo.caption ?? update.title} loading="lazy" className="w-full aspect-square object-cover rounded-sm bg-ivory-d" />
                                 {photo.caption && <figcaption className="text-2xs text-ink-m mt-1">{photo.caption}</figcaption>}
                               </figure>
                             ))}
