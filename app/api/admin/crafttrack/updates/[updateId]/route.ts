@@ -5,7 +5,8 @@ import { updateProductionUpdateSchema } from '@/lib/crafttrack/validation/produc
 
 export const runtime = 'nodejs'
 
-export async function PATCH(request: Request, { params }: { params: { updateId: string } }) {
+export async function PATCH(request: Request, props: { params: Promise<{ updateId: string }> }) {
+  const params = await props.params
   const auth = await requireAdminSession()
   if (!auth.ok) return auth.response
 

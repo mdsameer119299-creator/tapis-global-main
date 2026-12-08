@@ -5,7 +5,8 @@ import { getCraftTrackPrivateMediaResponse } from '@/lib/crafttrack/private-medi
 
 export const runtime = 'nodejs'
 
-export async function GET(_request: Request, { params }: { params: { mediaId: string } }) {
+export async function GET(_request: Request, props: { params: Promise<{ mediaId: string }> }) {
+  const params = await props.params
   const auth = await requireAdminSession()
   if (!auth.ok) return auth.response
 

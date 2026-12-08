@@ -8,7 +8,8 @@ export const runtime = 'nodejs'
 
 const MAX_FILE_BYTES = 8 * 1024 * 1024
 
-export async function POST(request: Request, { params }: { params: { updateId: string } }) {
+export async function POST(request: Request, props: { params: Promise<{ updateId: string }> }) {
+  const params = await props.params
   const auth = await requireAdminSession()
   if (!auth.ok) return auth.response
 

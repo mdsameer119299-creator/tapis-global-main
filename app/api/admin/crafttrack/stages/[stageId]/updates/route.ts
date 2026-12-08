@@ -5,7 +5,8 @@ import { createProductionUpdateSchema } from '@/lib/crafttrack/validation/produc
 
 export const runtime = 'nodejs'
 
-export async function GET(_request: Request, { params }: { params: { stageId: string } }) {
+export async function GET(_request: Request, props: { params: Promise<{ stageId: string }> }) {
+  const params = await props.params
   const auth = await requireAdminSession()
   if (!auth.ok) return auth.response
 
@@ -20,7 +21,8 @@ export async function GET(_request: Request, { params }: { params: { stageId: st
   return NextResponse.json({ ok: true, updates })
 }
 
-export async function POST(request: Request, { params }: { params: { stageId: string } }) {
+export async function POST(request: Request, props: { params: Promise<{ stageId: string }> }) {
+  const params = await props.params
   const auth = await requireAdminSession()
   if (!auth.ok) return auth.response
 

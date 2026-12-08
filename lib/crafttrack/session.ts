@@ -1,4 +1,5 @@
-import { SignJWT, jwtVerify } from 'jose'
+import { SignJWT } from 'jose/jwt/sign'
+import { jwtVerify } from 'jose/jwt/verify'
 
 // Session payloads are intentionally narrow. Order-lookup mode issues a
 // session SCOPED to the one order that was looked up (orderId set, no

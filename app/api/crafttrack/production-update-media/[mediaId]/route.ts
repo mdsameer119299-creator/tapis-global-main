@@ -6,8 +6,9 @@ import { getCraftTrackPrivateMediaResponse } from '@/lib/crafttrack/private-medi
 
 export const runtime = 'nodejs'
 
-export async function GET(_request: Request, { params }: { params: { mediaId: string } }) {
-  const token = cookies().get(CUSTOMER_SESSION_COOKIE)?.value
+export async function GET(_request: Request, props: { params: Promise<{ mediaId: string }> }) {
+  const params = await props.params
+  const token = (await cookies()).get(CUSTOMER_SESSION_COOKIE)?.value
   const session = token ? await verifyCustomerSession(token) : null
   if (!session) return NextResponse.json({ ok: false, error: 'Unauthorized' }, { status: 401 })
 

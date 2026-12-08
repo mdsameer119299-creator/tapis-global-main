@@ -6,7 +6,8 @@ import { sendProductionUpdateEmail } from '@/lib/crafttrack/notification-email'
 
 export const runtime = 'nodejs'
 
-export async function POST(_request: Request, { params }: { params: { updateId: string } }) {
+export async function POST(_request: Request, props: { params: Promise<{ updateId: string }> }) {
+  const params = await props.params
   const auth = await requireAdminSession()
   if (!auth.ok) return auth.response
 
