@@ -94,10 +94,18 @@ model Journey {
 
   /// Snapshot of the product at order time, not a live catalogue join —
   /// so a journey never silently reflects a later edit to lib/products.ts.
-  productName String
+  productName        String
   /// Optional deep-link into the existing static catalogue (lib/products.ts).
   /// Never the source of truth for productName.
-  productSlug String?
+  productSlug        String?
+  /// Customer-approved specifications captured when this piece is ordered.
+  category           String?
+  size               String?
+  quantity           Int     @default(1)
+  material           String?
+  colour             String?
+  designReference    String?
+  specificationNotes String?
 
   currentStageId String?          @unique
   currentStage   JourneyStage?    @relation("CurrentStage", fields: [currentStageId], references: [id])
@@ -155,8 +163,9 @@ model JourneyStage {
   /// being removed later.
   publishedBy      String?
 
-  media  JourneyMedia[]
-  events StageEvent[]
+  media             JourneyMedia[]
+  events            StageEvent[]
+  productionUpdates ProductionUpdate[]
 
   @@index([journeyId])
   @@map("crafttrack_journey_stages")
@@ -248,6 +257,7 @@ enum StageEventType {
   MESSAGE_POSTED
   STAGE_PUBLISHED
   STAGE_COMPLETED
+  PRODUCTION_UPDATE_PUBLISHED
 }
 
 /// The real "Progress History" entity — a narrative-ready activity log,
@@ -277,6 +287,9 @@ model StageEvent {
 
 enum NotificationType {
   STAGE_PUBLISHED
+  CUSTOMER_WELCOME
+  ORDER_SUMMARY
+  PRODUCTION_UPDATE
 }
 
 enum NotificationChannel {
@@ -288,6 +301,7 @@ enum NotificationChannel {
 }
 
 enum NotificationStatus {
+  PENDING
   SENT
   FAILED
 }
@@ -304,20 +318,67 @@ enum NotificationStatus {
 /// stageId/stageName are a snapshot, not a relation (same pattern as
 /// JourneyStage.templateStageId) — a retry needs to know which stage's
 /// email to resend even if the stage is later renamed or removed.
+model ProductionUpdate {
+  id                     String                  @id @default(cuid())
+  stageId                String
+  stage                  JourneyStage            @relation(fields: [stageId], references: [id], onDelete: Cascade)
+  draftTitle             String
+  draftBody              String
+  draftOccurredAt        DateTime                @default(now())
+  draftNextMilestone     String?
+  draftEstimatedAt       DateTime?
+  publishedTitle         String?
+  publishedBody          String?
+  publishedOccurredAt    DateTime?
+  publishedNextMilestone String?
+  publishedEstimatedAt   DateTime?
+  publishedAt            DateTime?
+  publishedBy            String?
+  version                Int                     @default(0)
+  createdAt              DateTime                @default(now())
+  updatedAt              DateTime                @updatedAt
+  media                  ProductionUpdateMedia[]
+  notifications          Notification[]
+
+  @@index([stageId])
+  @@index([stageId, publishedAt, draftOccurredAt])
+  @@map("crafttrack_production_updates")
+}
+
+model ProductionUpdateMedia {
+  id          String           @id @default(cuid())
+  updateId    String
+  update      ProductionUpdate @relation(fields: [updateId], references: [id], onDelete: Cascade)
+  blobPath    String
+  caption     String?
+  sortOrder   Int              @default(0)
+  isPublished Boolean          @default(false)
+  uploadedBy  String?
+  uploadedAt  DateTime         @default(now())
+
+  @@index([updateId])
+  @@map("crafttrack_production_update_media")
+}
+
 model Notification {
-  id             String              @id @default(cuid())
-  journeyId      String
-  journey        Journey             @relation(fields: [journeyId], references: [id], onDelete: Cascade)
-  type           NotificationType    @default(STAGE_PUBLISHED)
-  channel        NotificationChannel @default(EMAIL)
-  recipientEmail String
-  stageId        String?
-  stageName      String?
-  status         NotificationStatus  @default(SENT)
-  errorMessage   String?
-  sentAt         DateTime            @default(now())
+  id                 String              @id @default(cuid())
+  journeyId          String
+  journey            Journey             @relation(fields: [journeyId], references: [id], onDelete: Cascade)
+  productionUpdateId String?
+  productionUpdate   ProductionUpdate?   @relation(fields: [productionUpdateId], references: [id], onDelete: SetNull)
+  type               NotificationType    @default(STAGE_PUBLISHED)
+  channel            NotificationChannel @default(EMAIL)
+  recipientEmail     String
+  stageId            String?
+  stageName          String?
+  subject            String?
+  idempotencyKey     String?             @unique
+  status             NotificationStatus  @default(SENT)
+  errorMessage       String?
+  sentAt             DateTime            @default(now())
 
   @@index([journeyId])
+  @@index([productionUpdateId])
   @@map("crafttrack_notifications")
 }
 
@@ -331,12 +392,12 @@ enum AdminRole {
 }
 
 model AdminUser {
-  id           String    @id @default(cuid())
-  email        String    @unique
-  passwordHash String
-  name         String
-  role         AdminRole @default(OWNER)
-  createdAt    DateTime  @default(now())
+  id                  String                    @id @default(cuid())
+  email               String                    @unique
+  passwordHash        String
+  name                String
+  role                AdminRole                 @default(OWNER)
+  createdAt           DateTime                  @default(now())
   passwordResetTokens AdminPasswordResetToken[]
 
   @@map("crafttrack_admin_users")

@@ -47,7 +47,7 @@ const content = jiti('../lib/knowledge/content.ts')
   ok('resolves related countries to real URLs', links.countries.some((l) => l.href === '/countries/usa'))
   ok('resolves related industries to real URLs', links.industries.some((l) => l.href === '/industries/hotel-carpets'))
   ok('resolves sibling articles', links.articles.some((l) => l.href === '/knowledge/how-to-source-custom-rugs-from-india'))
-  ok('resolves material chips', links.materials.includes('New Zealand Wool'))
+  ok('resolves material chips to real URLs', links.materials.some((m) => m.label === 'New Zealand Wool' && m.href.startsWith('/materials/')))
   // A bogus ref must be dropped (no dead links).
   const bogus = resolveArticleLinks({ ...a, relatedProducts: ['not-a-real-product'], relatedCountries: ['zzz'] })
   ok('bogus related refs are dropped', bogus.products.length === 0 && bogus.countries.length === 0)

@@ -4,12 +4,11 @@ const isDev = process.env.NODE_ENV === 'development'
 const nextConfig = {
   // Ensure the external Knowledge Centre content files (read via fs) are traced
   // into the serverless bundle for the routes that load them at runtime.
-  experimental: {
-    outputFileTracingIncludes: {
-      '/api/tara': ['./content/knowledge/**/*'],
-      '/knowledge': ['./content/knowledge/**/*'],
-      '/knowledge/[slug]': ['./content/knowledge/**/*'],
-    },
+  // Next.js 15 made this a top-level option (it was `experimental` in 14).
+  outputFileTracingIncludes: {
+    '/api/tara': ['./content/knowledge/**/*'],
+    '/knowledge': ['./content/knowledge/**/*'],
+    '/knowledge/[slug]': ['./content/knowledge/**/*'],
   },
 
   images: {

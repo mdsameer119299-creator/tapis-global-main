@@ -45,7 +45,18 @@ auto-populates `BLOB_READ_WRITE_TOKEN` in your project's environment
 variables. For local dev, run `vercel env pull .env.local` to pull it down,
 or copy it manually from the dashboard.
 
-## 4. First admin account
+## 4. Private production-update photo storage
+
+Dated CraftTrack production updates use a **separate private Vercel Blob store**.
+Do not reuse the existing public `BLOB_READ_WRITE_TOKEN` for these photos.
+Create a Private Blob store, then set its server-only read/write token as
+`CRAFTTRACK_PRIVATE_BLOB_READ_WRITE_TOKEN` in the relevant environment.
+If this variable is absent, production-update photo uploads intentionally
+return HTTP 503 instead of falling back to public storage.
+
+See `docs/CRAFTTRACK-PRIVATE-MEDIA-SETUP.md` for the exact staging checklist.
+
+## 5. First admin account
 
 Set `ADMIN_SEED_EMAIL` and `ADMIN_SEED_PASSWORD` in `.env.local` (a real
 email and a strong password you choose — never invented by anyone else),
@@ -72,7 +83,8 @@ npm run build
 |---|---|---|
 | `DATABASE_URL` | Everything CraftTrack | Vercel Postgres / Neon / Supabase |
 | `CRAFTTRACK_SESSION_SECRET` | Login sessions | `openssl rand -base64 32` |
-| `BLOB_READ_WRITE_TOKEN` | Admin image uploads | Vercel Blob (auto on enable) |
+| `BLOB_READ_WRITE_TOKEN` | Existing public admin hero/gallery uploads | Existing Vercel Blob store |
+| `CRAFTTRACK_PRIVATE_BLOB_READ_WRITE_TOKEN` | Private dated production-update photos | Separate Private Vercel Blob store |
 | `ADMIN_SEED_EMAIL` / `ADMIN_SEED_PASSWORD` | First admin login | You choose these |
 
 None of these are required for the rest of the site to build or run — every

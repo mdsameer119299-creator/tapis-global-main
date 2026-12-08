@@ -16,10 +16,20 @@ export default function NewOrderForm({ templates, products }: Props) {
   const [customer, setCustomer] = useState<CustomerRefValue>(null)
   const [productName, setProductName] = useState('')
   const [productSlug, setProductSlug] = useState('')
-  // A single v1 template is pre-selected by default — genuinely selected,
-  // not a blank "choose one" placeholder state, since there's only one to
-  // pick from today.
-  const [journeyTemplateId, setJourneyTemplateId] = useState(templates[0]?.id ?? '')
+  const [category, setCategory] = useState('Hand Tufted Rug')
+  const [size, setSize] = useState('')
+  const [quantity, setQuantity] = useState('1')
+  const [material, setMaterial] = useState('')
+  const [colour, setColour] = useState('')
+  const [designReference, setDesignReference] = useState('')
+  const [specificationNotes, setSpecificationNotes] = useState('')
+  // Keep the general template as a safe default; selecting a rug category
+  // below switches to its seeded manufacturing journey when available.
+  const [journeyTemplateId, setJourneyTemplateId] = useState(
+    templates.find((template) => template.name === 'Hand Tufted Manufacturing Journey')?.id ??
+    templates.find((template) => template.name === 'Standard Luxury Manufacturing Journey')?.id ??
+    templates[0]?.id ?? '',
+  )
   const [error, setError] = useState<string | null>(null)
   const [busy, setBusy] = useState(false)
 
@@ -54,6 +64,13 @@ export default function NewOrderForm({ templates, products }: Props) {
       productName: productName.trim(),
       productSlug: productSlug || null,
       journeyTemplateId,
+      category: category || null,
+      size: size.trim() || null,
+      quantity: Math.max(1, Number.parseInt(quantity, 10) || 1),
+      material: material.trim() || null,
+      colour: colour.trim() || null,
+      designReference: designReference.trim() || null,
+      specificationNotes: specificationNotes.trim() || null,
     }
 
     try {
@@ -95,6 +112,47 @@ export default function NewOrderForm({ templates, products }: Props) {
         placeholder="e.g. Premium Hand Tufted Carpet"
         required
       />
+
+      <div className="border-t border-ivory-k pt-5">
+        <h2 className="font-display text-lg text-ink mb-1">Carpet specifications</h2>
+        <p className="text-xs text-ink-m mb-4">Enter only confirmed details. These will appear in the customer&apos;s order email.</p>
+        <div className="flex flex-col gap-4">
+          <AdminSelect
+            label="Product category"
+            name="category"
+            value={category}
+            onChange={(e) => {
+              const value = e.target.value
+              setCategory(value)
+              const templateName =
+                value === 'Hand Tufted Rug' ? 'Hand Tufted Manufacturing Journey' :
+                value === 'Hand Knotted Rug' ? 'Hand Knotted Manufacturing Journey' :
+                value === 'Kilim' || value === 'Dhurrie' ? 'Kilim & Dhurrie Manufacturing Journey' :
+                value === 'Jute Rug' || value === 'Coir Mat' ? 'Jute & Coir Manufacturing Journey' :
+                value === 'Custom Project' ? 'Custom Project Manufacturing Journey' :
+                'Standard Luxury Manufacturing Journey'
+              const matchingTemplate = templates.find((template) => template.name === templateName)
+              if (matchingTemplate) setJourneyTemplateId(matchingTemplate.id)
+            }}
+            options={[
+              { value: 'Hand Tufted Rug', label: 'Hand Tufted Rug' },
+              { value: 'Hand Knotted Rug', label: 'Hand Knotted Rug' },
+              { value: 'Kilim', label: 'Kilim' },
+              { value: 'Dhurrie', label: 'Dhurrie' },
+              { value: 'Jute Rug', label: 'Jute Rug' },
+              { value: 'Coir Mat', label: 'Coir Mat' },
+              { value: 'Wool Carpet', label: 'Wool Carpet' },
+              { value: 'Custom Project', label: 'Custom Project' },
+            ]}
+          />
+          <AdminTextField label="Size / dimensions" name="size" value={size} onChange={(e) => setSize(e.target.value)} placeholder="e.g. 8 × 10 ft" />
+          <AdminTextField label="Quantity" name="quantity" type="number" value={quantity} onChange={(e) => setQuantity(e.target.value)} />
+          <AdminTextField label="Material / fibre" name="material" value={material} onChange={(e) => setMaterial(e.target.value)} placeholder="e.g. New Zealand wool" />
+          <AdminTextField label="Colour" name="colour" value={colour} onChange={(e) => setColour(e.target.value)} placeholder="e.g. Ivory / natural beige" />
+          <AdminTextField label="Design reference (optional)" name="designReference" value={designReference} onChange={(e) => setDesignReference(e.target.value)} />
+          <AdminTextField label="Additional specifications (optional)" name="specificationNotes" value={specificationNotes} onChange={(e) => setSpecificationNotes(e.target.value)} multiline rows={3} />
+        </div>
+      </div>
 
       <AdminSelect
         label="Catalogue link (optional)"

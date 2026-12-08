@@ -7,6 +7,13 @@ export type PublishedJourneyViewProps = {
     orderNumber: string
     productName: string
     productSlug: string | null
+    category?: string | null
+    size?: string | null
+    quantity?: number
+    material?: string | null
+    colour?: string | null
+    designReference?: string | null
+    specificationNotes?: string | null
     completedAt: Date | null
     coverMedia: { url: string; altText: string | null } | null
     careGuideMedia?: { url: string } | null
@@ -20,6 +27,18 @@ export type PublishedJourneyViewProps = {
     publishedStatus: StageStatus | null
     publishedAt: Date | null
     media: Array<{ id: string; url: string; caption: string | null; isHero: boolean }>
+    productionUpdates?: Array<{
+      id: string
+      title: string
+      body: string
+      occurredAt: Date | null
+      publishedAt: Date | null
+      updatedAt: Date
+      nextMilestone: string | null
+      estimatedAt: Date | null
+      version: number
+      media: Array<{ id: string; src: string; caption: string | null }>
+    }>
   }>
   messages: Array<{ id: string; body: string; createdAt: Date }>
   /** Both optional, defaulting to today's exact admin-preview behavior —
@@ -99,6 +118,21 @@ export default function PublishedJourneyView({
       )}
 
       <h1 className="font-display text-3xl text-ink mb-1">{journey.productName}</h1>
+
+      {(journey.category || journey.size || journey.material || journey.colour || journey.designReference || journey.specificationNotes) && (
+        <section className="mt-5 mb-8 border border-ivory-k bg-white rounded-sm p-4 sm:p-5" aria-label="Order specifications">
+          <h2 className="font-display text-lg text-ink mb-3">Order specifications</h2>
+          <dl className="grid grid-cols-1 sm:grid-cols-2 gap-x-8 gap-y-3 text-sm">
+            {journey.category && <div><dt className="text-2xs uppercase tracking-wide text-ink-m">Category</dt><dd className="text-ink-s mt-1">{journey.category}</dd></div>}
+            {journey.size && <div><dt className="text-2xs uppercase tracking-wide text-ink-m">Size</dt><dd className="text-ink-s mt-1">{journey.size}</dd></div>}
+            {journey.quantity !== undefined && <div><dt className="text-2xs uppercase tracking-wide text-ink-m">Quantity</dt><dd className="text-ink-s mt-1">{journey.quantity}</dd></div>}
+            {journey.material && <div><dt className="text-2xs uppercase tracking-wide text-ink-m">Material</dt><dd className="text-ink-s mt-1">{journey.material}</dd></div>}
+            {journey.colour && <div><dt className="text-2xs uppercase tracking-wide text-ink-m">Colour</dt><dd className="text-ink-s mt-1">{journey.colour}</dd></div>}
+            {journey.designReference && <div><dt className="text-2xs uppercase tracking-wide text-ink-m">Design reference</dt><dd className="text-ink-s mt-1">{journey.designReference}</dd></div>}
+            {journey.specificationNotes && <div className="sm:col-span-2"><dt className="text-2xs uppercase tracking-wide text-ink-m">Additional specifications</dt><dd className="text-ink-s mt-1 whitespace-pre-line">{journey.specificationNotes}</dd></div>}
+          </dl>
+        </section>
+      )}
 
       {journey.completedAt && mode !== 'customer' && (
         <p className="text-2xs uppercase tracking-wide text-gold-d mb-6">
@@ -184,6 +218,43 @@ export default function PublishedJourneyView({
 
                 {stage.publishedMessage && (
                   <p className="text-sm text-ink-s leading-relaxed mb-4">{stage.publishedMessage}</p>
+                )}
+
+                {(stage.productionUpdates?.length ?? 0) > 0 && (
+                  <section className="mt-6 space-y-5" aria-label={`Progress updates for ${stage.publishedName}`}>
+                    <h3 className="font-display text-lg text-ink">Production updates</h3>
+                    {(stage.productionUpdates ?? []).map((update) => (
+                      <article key={update.id} className="border border-ivory-k bg-white rounded-sm p-4 sm:p-5">
+                        <div className="flex flex-wrap items-start justify-between gap-2 mb-2">
+                          <h4 className="text-base text-ink font-medium">{update.title}</h4>
+                          <time className="text-2xs text-ink-m" dateTime={update.occurredAt?.toISOString()}>
+                            {update.occurredAt?.toLocaleDateString('en-IN', { day: 'numeric', month: 'short', year: 'numeric' })}
+                          </time>
+                        </div>
+                        <p className="text-sm text-ink-s leading-relaxed whitespace-pre-line">{update.body}</p>
+                        {update.media.length > 0 && (
+                          <div className="grid grid-cols-2 sm:grid-cols-3 gap-3 mt-4">
+                            {update.media.map((photo) => (
+                              <figure key={photo.id} className="min-w-0">
+                                {/* eslint-disable-next-line @next/next/no-img-element -- authenticated private-media proxy */}
+                                <img src={mode === 'customer' ? photo.src : `/api/admin/crafttrack/updates/media/${photo.id}`} alt={photo.caption ?? update.title} loading="lazy" className="w-full aspect-square object-cover rounded-sm bg-ivory-d" />
+                                {photo.caption && <figcaption className="text-2xs text-ink-m mt-1">{photo.caption}</figcaption>}
+                              </figure>
+                            ))}
+                          </div>
+                        )}
+                        {update.nextMilestone && (
+                          <p className="text-xs text-ink-s mt-4"><strong>Next milestone:</strong> {update.nextMilestone}</p>
+                        )}
+                        {update.estimatedAt && (
+                          <p className="text-2xs text-ink-m mt-1">Estimated date (subject to change): {update.estimatedAt.toLocaleDateString('en-IN', { day: 'numeric', month: 'short', year: 'numeric' })}</p>
+                        )}
+                        {update.version > 1 && update.publishedAt && (
+                          <p className="text-2xs text-ink-m mt-3">Revised {update.publishedAt.toLocaleDateString('en-IN', { day: 'numeric', month: 'short', year: 'numeric' })}</p>
+                        )}
+                      </article>
+                    ))}
+                  </section>
                 )}
 
                 {gallery.length > 0 && (

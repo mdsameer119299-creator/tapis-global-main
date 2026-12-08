@@ -3,6 +3,13 @@ import type { StageStatus } from '@prisma/client'
 type PublishedJourneyRow = {
   productName: string
   productSlug: string | null
+  category: string | null
+  size: string | null
+  quantity: number
+  material: string | null
+  colour: string | null
+  designReference: string | null
+  specificationNotes: string | null
   completedAt: Date | null
   order: { orderNumber: string }
   media: Array<{ role: string; url: string; altText: string | null }>
@@ -15,6 +22,18 @@ type PublishedJourneyRow = {
     publishedStatus: StageStatus | null
     publishedAt: Date | null
     media: Array<{ id: string; url: string; caption: string | null; isHero: boolean }>
+    productionUpdates: Array<{
+      id: string
+      publishedTitle: string | null
+      publishedBody: string | null
+      publishedOccurredAt: Date | null
+      publishedAt: Date | null
+      publishedNextMilestone: string | null
+      publishedEstimatedAt: Date | null
+      updatedAt: Date
+      version: number
+      media: Array<{ id: string; caption: string | null }>
+    }>
   }>
   messages: Array<{ id: string; body: string; createdAt: Date }>
 }
@@ -66,6 +85,13 @@ export async function getPublishedJourneyView(journeyId: string, injectedDb?: Jo
             where: { isPublished: true },
             orderBy: { sortOrder: 'asc' },
           },
+          productionUpdates: {
+            where: { publishedAt: { not: null } },
+            orderBy: { publishedOccurredAt: 'desc' },
+            include: {
+              media: { where: { isPublished: true }, orderBy: { sortOrder: 'asc' } },
+            },
+          },
         },
       },
       messages: {
@@ -87,6 +113,13 @@ export async function getPublishedJourneyView(journeyId: string, injectedDb?: Jo
       orderNumber: journey.order.orderNumber,
       productName: journey.productName,
       productSlug: journey.productSlug,
+      category: journey.category,
+      size: journey.size,
+      quantity: journey.quantity,
+      material: journey.material,
+      colour: journey.colour,
+      designReference: journey.designReference,
+      specificationNotes: journey.specificationNotes,
       completedAt: journey.completedAt,
       coverMedia: coverMedia ? { url: coverMedia.url, altText: coverMedia.altText } : null,
       careGuideMedia: careGuideMedia ? { url: careGuideMedia.url } : null,
@@ -100,6 +133,22 @@ export async function getPublishedJourneyView(journeyId: string, injectedDb?: Jo
       publishedStatus: stage.publishedAt ? stage.publishedStatus : null,
       publishedAt: stage.publishedAt,
       media: stage.publishedAt ? stage.media.map((m) => ({ id: m.id, url: m.url, caption: m.caption, isHero: m.isHero })) : [],
+      productionUpdates: (stage.productionUpdates ?? []).map((update) => ({
+        id: update.id,
+        title: update.publishedTitle ?? '',
+        body: update.publishedBody ?? '',
+        occurredAt: update.publishedOccurredAt ?? update.publishedAt,
+        publishedAt: update.publishedAt,
+        updatedAt: update.updatedAt,
+        nextMilestone: update.publishedNextMilestone,
+        estimatedAt: update.publishedEstimatedAt,
+        version: update.version,
+        media: update.media.map((item) => ({
+          id: item.id,
+          src: `/api/crafttrack/production-update-media/${item.id}`,
+          caption: item.caption,
+        })),
+      })),
     })),
     messages: journey.messages.map((m) => ({ id: m.id, body: m.body, createdAt: m.createdAt })),
   }

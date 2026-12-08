@@ -1,0 +1,43 @@
+name: CraftTrack feature validation
+
+on:
+  pull_request:
+    branches: [main]
+    paths:
+      - 'app/api/admin/crafttrack/**'
+      - 'app/api/crafttrack/**'
+      - 'app/admin/crafttrack/**'
+      - 'components/crafttrack/**'
+      - 'lib/crafttrack/**'
+      - 'prisma/**'
+      - 'scripts/crafttrack-*.test.mjs'
+      - 'package.json'
+      - 'package-lock.json'
+      - '.github/workflows/crafttrack-feature-validation.yml'
+
+jobs:
+  validate:
+    name: Prisma and CraftTrack tests
+    runs-on: ubuntu-latest
+    env:
+      DATABASE_URL: postgresql://crafttrack:crafttrack@localhost:5432/crafttrack?schema=public
+    steps:
+      - name: Checkout
+        uses: actions/checkout@v4
+      - name: Set up Node.js
+        uses: actions/setup-node@v4
+        with:
+          node-version: 20
+          cache: npm
+      - name: Install dependencies and generate Prisma Client
+        run: npm ci
+      - name: Validate Prisma schema
+        run: npx prisma validate
+      - name: Run CraftTrack regression and feature tests
+        run: npm run test:crafttrack
+      - name: Run CraftTrack concurrency tests (throwaway local PostgreSQL)
+        # Starts a temporary cluster in /tmp on 127.0.0.1 with synthetic data and
+        # a fake email sender; it never touches DATABASE_URL, Staging or Production.
+        run: npm run test:crafttrack:pg
+      - name: Type-check the application
+        run: npx tsc --noEmit

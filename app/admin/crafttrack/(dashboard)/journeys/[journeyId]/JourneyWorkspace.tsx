@@ -7,6 +7,8 @@ import AdminSelect from '@/components/crafttrack/admin/AdminSelect'
 import StatusBadge from '@/components/crafttrack/admin/StatusBadge'
 import MediaUploadPanel from '@/components/crafttrack/admin/MediaUploadPanel'
 import PublishConfirmDialog from '@/components/crafttrack/admin/PublishConfirmDialog'
+import ProductionUpdatesPanel from '@/components/crafttrack/admin/ProductionUpdatesPanel'
+import { isLeaseExpired } from '@/lib/crafttrack/notification-lease'
 
 type StageStatus = 'PENDING' | 'IN_PROGRESS' | 'COMPLETE'
 type MediaItem = { id: string; url: string; caption: string | null; isHero: boolean; role: string; stageId: string | null }
@@ -28,7 +30,8 @@ type NotificationItem = {
   channel: string
   recipientEmail: string
   stageName: string | null
-  status: 'SENT' | 'FAILED'
+  status: 'PENDING' | 'SENT' | 'FAILED'
+  subject?: string | null
   errorMessage: string | null
   sentAt: string
 }
@@ -275,7 +278,7 @@ function StagesPanel({
           </li>
         ))}
       </ol>
-      <div className="flex-1">
+      <div className="flex-1 min-w-0">
         <StageEditor
           key={selectedStage.id}
           journeyId={journey.id}
@@ -283,6 +286,9 @@ function StagesPanel({
           isCurrentStage={journey.currentStage?.id === selectedStage.id}
           onChange={onChange}
         />
+        <div className="mt-12 pt-8 border-t border-ivory-k">
+          <ProductionUpdatesPanel stageId={selectedStage.id} onChange={onChange} />
+        </div>
       </div>
     </div>
   )
@@ -591,20 +597,20 @@ function NotificationsPanel({ notifications, onChange }: { notifications: Notifi
               <td className="py-2.5">
                 <span
                   className={`inline-block rounded-full px-2.5 py-0.5 text-2xs ${
-                    n.status === 'SENT' ? 'bg-ivory-d text-ink-s' : 'bg-red-50 text-red-700'
+                    n.status === 'FAILED' || (n.status === 'PENDING' && isLeaseExpired(n.sentAt)) ? 'bg-red-50 text-red-700' : 'bg-ivory-d text-ink-s'
                   }`}
                 >
-                  {n.status === 'SENT' ? 'Sent' : 'Failed'}
+                  {n.status === 'SENT' ? 'Sent' : n.status === 'PENDING' ? (isLeaseExpired(n.sentAt) ? 'Interrupted' : 'Sending') : 'Failed'}
                 </span>
                 {n.status === 'FAILED' && n.errorMessage && (
                   <p className="text-2xs text-red-600 mt-1 max-w-[16rem]">{n.errorMessage}</p>
                 )}
               </td>
-              <td className="py-2.5 text-ink-s">{n.stageName ?? '—'}</td>
+              <td className="py-2.5 text-ink-s">{n.stageName ?? n.subject ?? '—'}</td>
               <td className="py-2.5 text-ink-s">{n.recipientEmail}</td>
               <td className="py-2.5 text-ink-m text-2xs">{new Date(n.sentAt).toLocaleString('en-IN')}</td>
               <td className="py-2.5">
-                {n.status === 'FAILED' && (
+                {(n.status === 'FAILED' || (n.status === 'PENDING' && isLeaseExpired(n.sentAt))) && (
                   <button
                     type="button"
                     onClick={() => retry(n.id)}
