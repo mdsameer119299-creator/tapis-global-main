@@ -131,11 +131,16 @@ export default function ProductionUpdatesPanel({ stageId, onChange }: { stageId:
     setNotice('')
     try {
       const res = await fetch(`/api/admin/crafttrack/updates/${selectedId}/publish`, { method: 'POST' })
-      const data = await res.json() as { ok: boolean; notification?: string; error?: string }
+      const data = await res.json() as { ok: boolean; notification?: string; unchanged?: boolean; error?: string }
       if (!res.ok || !data.ok) throw new Error(data.error ?? 'Could not publish update.')
-      setNotice(data.notification === 'SENT'
-        ? 'Published. The customer notification email was sent.'
-        : 'Published. Email delivery needs attention in Notifications.')
+      if (data.unchanged) {
+        // Nothing new to publish (e.g. a double click): no new version or email was created.
+        setNotice('Already published. Nothing has changed since the last publish, so no new customer email was sent.')
+      } else {
+        setNotice(data.notification === 'SENT'
+          ? 'Published. The customer notification email was sent.'
+          : 'Published. Email delivery needs attention in Notifications.')
+      }
       await refresh()
       onChange()
     } catch (err) {
