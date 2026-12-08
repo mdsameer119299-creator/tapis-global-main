@@ -3,6 +3,12 @@
 import { upload } from '@vercel/blob/client'
 import { useCallback, useEffect, useState } from 'react'
 import AdminTextField from './AdminTextField'
+import {
+  PHOTO_ALLOWED_TYPES,
+  PHOTO_MAX_BYTES,
+  buildPhotoUploadPath,
+  shouldUploadDirectly,
+} from '@/lib/crafttrack/private-photo-upload'
 
 type Media = { id: string; caption: string | null; sortOrder: number; isPublished: boolean }
 type Update = {
@@ -106,15 +112,28 @@ export default function ProductionUpdatesPanel({ stageId, onChange }: { stageId:
       const updateId = data.update.id
       setSelectedId(updateId)
       for (const file of files) {
-        await upload(
-          `crafttrack/production-updates/${updateId}/${file.name}`,
-          file,
-          {
-            access: 'private',
-            handleUploadUrl: `/api/admin/crafttrack/updates/${updateId}/media`,
-            clientPayload: JSON.stringify({ caption: photoCaption.trim() }),
-          },
-        )
+        if (!PHOTO_ALLOWED_TYPES.includes(file.type)) throw new Error(`${file.name}: use a JPG, PNG, WebP, AVIF or GIF image.`)
+        if (file.size > PHOTO_MAX_BYTES) throw new Error(`${file.name}: each image must be 8MB or smaller.`)
+        if (shouldUploadDirectly(file.size)) {
+          // Larger than the 4.5 MB Function body limit: send straight to the private Blob store.
+          // The server decides which store and token to use; none is ever available here.
+          await upload(
+            buildPhotoUploadPath(updateId, file.name),
+            file,
+            {
+              access: 'private',
+              handleUploadUrl: `/api/admin/crafttrack/updates/${updateId}/media`,
+              clientPayload: JSON.stringify({ caption: photoCaption.trim() }),
+            },
+          )
+        } else {
+          const form = new FormData()
+          form.append('file', file)
+          if (photoCaption.trim()) form.append('caption', photoCaption.trim())
+          const response = await fetch(`/api/admin/crafttrack/updates/${updateId}/media`, { method: 'POST', body: form })
+          const uploaded = await response.json() as { ok: boolean; error?: string }
+          if (!response.ok || !uploaded.ok) throw new Error(uploaded.error ?? `Could not upload ${file.name}.`)
+        }
       }
       setSelectedId(updateId)
       setFiles([])
