@@ -1,5 +1,6 @@
 'use client'
 
+import { upload } from '@vercel/blob/client'
 import { useCallback, useEffect, useState } from 'react'
 import AdminTextField from './AdminTextField'
 
@@ -105,12 +106,15 @@ export default function ProductionUpdatesPanel({ stageId, onChange }: { stageId:
       const updateId = data.update.id
       setSelectedId(updateId)
       for (const file of files) {
-        const form = new FormData()
-        form.append('file', file)
-        if (photoCaption.trim()) form.append('caption', photoCaption.trim())
-        const upload = await fetch(`/api/admin/crafttrack/updates/${updateId}/media`, { method: 'POST', body: form })
-        const uploaded = await upload.json() as { ok: boolean; error?: string }
-        if (!upload.ok || !uploaded.ok) throw new Error(uploaded.error ?? `Could not upload ${file.name}.`)
+        await upload(
+          `crafttrack/production-updates/${updateId}/${file.name}`,
+          file,
+          {
+            access: 'private',
+            handleUploadUrl: `/api/admin/crafttrack/updates/${updateId}/media`,
+            clientPayload: JSON.stringify({ caption: photoCaption.trim() }),
+          },
+        )
       }
       setSelectedId(updateId)
       setFiles([])
