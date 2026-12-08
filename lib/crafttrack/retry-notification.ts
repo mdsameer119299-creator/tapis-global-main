@@ -1,5 +1,6 @@
 import type { PrismaClient } from '@prisma/client'
 import { claimNotification, sendLoggedEmail } from './send-logged-email'
+import { isLeaseExpired } from './notification-lease'
 import { sendAndRecordStageNotification } from './send-stage-notification'
 import { sendOrderSummaryEmail, sendProductionUpdateEmail, sendWelcomeEmail } from './notification-email'
 
@@ -17,7 +18,15 @@ type Deps = {
   buildSetupUrl?: (customerId: string) => Promise<string>
 }
 
-const NOT_RETRYABLE: RetryResult = { status: 400, body: { ok: false, error: 'Only a failed notification can be retried.' } }
+const NOT_RETRYABLE: RetryResult = { status: 400, body: { ok: false, error: 'Only a failed or interrupted notification can be retried.' } }
+/** A PENDING notification whose 5-minute lease is still running: another request
+ * is sending it right now, so this one must not. */
+const IN_PROGRESS: RetryResult = {
+  status: 409,
+  body: { ok: false, error: 'This notification is being sent right now. If it does not complete, you can retry in a few minutes.' },
+}
+/** Recorded on a row whose sender died before a result was written. */
+const INTERRUPTED_MESSAGE = 'Delivery did not complete (the sending request was interrupted before a result was recorded).'
 /** Returned when another request already sent, or is sending, this notification. */
 const ALREADY_HANDLED: RetryResult = {
   status: 409,
@@ -49,7 +58,15 @@ export async function retryNotification(notificationId: string, deps: Deps = {})
 
   const original = await db.notification.findUnique({ where: { id: notificationId } })
   if (!original) return { status: 404, body: { ok: false, error: 'Notification not found.' } }
-  if (original.status !== 'FAILED') return NOT_RETRYABLE
+  // Retryable: FAILED, or PENDING whose lease has expired (the sender died).
+  // SENT is never retryable; a PENDING row with a live lease belongs to another
+  // request. This early check only avoids pointless work: the atomic claim taken
+  // before any send is what actually guarantees a single sender.
+  if (original.status === 'PENDING') {
+    if (!isLeaseExpired(original.sentAt)) return IN_PROGRESS
+  } else if (original.status !== 'FAILED') {
+    return NOT_RETRYABLE
+  }
 
   const outcome = (r: { ok: boolean; skipped?: boolean }, failure: string): RetryResult =>
     r.skipped ? ALREADY_HANDLED : r.ok ? OK : { status: 502, body: { ok: false, error: failure } }
@@ -138,7 +155,7 @@ export async function retryNotification(notificationId: string, deps: Deps = {})
   }
 
   // ── Stage-published: every attempt appends its own row (history), so the claim
-  // is taken on the ORIGINAL failed row and released afterwards. ──────────────
+  // is taken on the ORIGINAL failed/interrupted row and released afterwards. ──
   if (!original.stageId || !original.stageName) {
     return { status: 400, body: { ok: false, error: 'This notification predates retry support and cannot be resent.' } }
   }
@@ -174,11 +191,12 @@ export async function retryNotification(notificationId: string, deps: Deps = {})
       ? OK
       : { status: 502, body: { ok: false, error: 'The retry also failed — see the new entry in Notifications for details.' } }
   } finally {
-    // Hand the original row back exactly as it was (FAILED, original timestamp
-    // and error); only release if this request still holds the lease.
+    // Hand the original row back as FAILED with its original timestamp and error
+    // (a row that was an abandoned PENDING gets the interrupted message so the
+    // history says why); only release if this request still holds the lease.
     await db.notification.updateMany({
       where: { id: original.id, status: 'PENDING', sentAt: lease },
-      data: { status: 'FAILED', sentAt: original.sentAt },
+      data: { status: 'FAILED', sentAt: original.sentAt, errorMessage: original.errorMessage ?? INTERRUPTED_MESSAGE },
     }).catch(() => undefined)
   }
 }

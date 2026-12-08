@@ -116,6 +116,7 @@ const jiti = require('jiti')(fileURLToPath(import.meta.url), { interopDefault: t
 const { sendLoggedEmail } = jiti('../lib/crafttrack/send-logged-email.ts')
 const { publishProductionUpdate } = jiti('../lib/crafttrack/publish-production-update.ts')
 const { retryNotification } = jiti('../lib/crafttrack/retry-notification.ts')
+const { isLeaseExpired, PENDING_LEASE_MS } = jiti('../lib/crafttrack/notification-lease.ts')
 const { sendAndRecordStageNotification } = jiti('../lib/crafttrack/send-stage-notification.ts')
 
 let pass = 0, fail = 0
@@ -444,6 +445,120 @@ console.log('\nC. retry route: stage-published retry that fails again can be ret
   ok('a failed stage retry returns 502, appends a FAILED attempt row, and releases the original', bad.status === 502 && rows.length === 2 && orig.status === 'FAILED')
   const good = await retryNotification(original.id, retryDeps(counters))
   ok('the original can be retried again and then succeeds (200)', good.status === 200 && counters.stage === 2)
+}
+
+// ═══════════════════════════════════════════════════════════════════════════
+// D. PENDING recovery: a sender that died leaves a PENDING row. Retry may claim
+//    it only once its 5-minute lease has expired.
+// ═══════════════════════════════════════════════════════════════════════════
+const MIN = 60 * 1000
+// Builds the state a crashed sender leaves behind: a real published update whose
+// notification row is PENDING with a lease that started `ageMs` ago.
+async function pendingUpdateRow(ageMs) {
+  const ctx = await seedUpdate()
+  await publish(ctx, { sendEmail: async () => { throw new Error('provider returned HTTP 401') } })
+  const row = (await keyRows(ctx.update.id))[0]
+  const leaseStart = new Date(Date.now() - ageMs)
+  await prisma.notification.update({ where: { id: row.id }, data: { status: 'PENDING', sentAt: leaseStart, errorMessage: null } })
+  return { ctx, row, leaseStart }
+}
+
+console.log('\nD. lease rule (deterministic clock)')
+{
+  const now = new Date('2026-01-01T12:00:00.000Z')
+  ok('the lease is 5 minutes', PENDING_LEASE_MS === 5 * MIN)
+  ok('a lease started 1 minute ago is active', isLeaseExpired(new Date(now.getTime() - MIN), now) === false)
+  ok('a lease one second short of 5 minutes is still active', isLeaseExpired(new Date(now.getTime() - 5 * MIN + 1000), now) === false)
+  ok('a lease exactly 5 minutes old is still active (strictly older expires)', isLeaseExpired(new Date(now.getTime() - 5 * MIN), now) === false)
+  ok('a lease one millisecond past 5 minutes is expired', isLeaseExpired(new Date(now.getTime() - 5 * MIN - 1), now) === true)
+  ok('accepts an ISO string as sent by the API', isLeaseExpired('2026-01-01T11:50:00.000Z', now) === true)
+}
+
+console.log('\nD. retry route: an EXPIRED pending notification can be claimed')
+{
+  const { row } = await pendingUpdateRow(10 * MIN)
+  const counters = newCounters()
+  const res = await retryNotification(row.id, retryDeps(counters))
+  const after = await prisma.notification.findUnique({ where: { id: row.id } })
+  ok('retry succeeds (200) and sends exactly one email', res.status === 200 && counters.update === 1, JSON.stringify(res))
+  ok('the same row (same id) ends SENT', after.status === 'SENT' && after.id === row.id)
+  ok('still exactly one notification row for the update', (await prisma.notification.count({ where: { productionUpdateId: row.productionUpdateId } })) === 1)
+  const again = await retryNotification(row.id, retryDeps(counters))
+  ok('and a further retry is rejected (400) without another email', again.status === 400 && counters.update === 1, JSON.stringify(again))
+}
+
+console.log('\nD. retry route: an ACTIVE pending notification is rejected')
+{
+  const { row, leaseStart } = await pendingUpdateRow(1 * MIN)
+  const counters = newCounters()
+  const res = await retryNotification(row.id, retryDeps(counters))
+  const after = await prisma.notification.findUnique({ where: { id: row.id } })
+  ok('rejected with HTTP 409', res.status === 409, JSON.stringify(res))
+  ok('no email is sent', counters.update === 0)
+  ok('the row is untouched (still PENDING, same lease timestamp)', after.status === 'PENDING' && after.sentAt.getTime() === leaseStart.getTime())
+}
+
+console.log('\nD. retry route: SENT and FAILED behave as before')
+{
+  const ctx = await seedUpdate(); const rec = emailRecorder(); await publish(ctx, rec)
+  const sent = (await keyRows(ctx.update.id))[0]
+  const counters = newCounters()
+  const r1 = await retryNotification(sent.id, retryDeps(counters))
+  ok('a SENT notification is still rejected with 400 and no email', r1.status === 400 && counters.update === 0, JSON.stringify(r1))
+  const f = await pendingUpdateRow(10 * MIN)
+  await prisma.notification.update({ where: { id: f.row.id }, data: { status: 'FAILED', errorMessage: 'HTTP 401' } })
+  const r2 = await retryNotification(f.row.id, retryDeps(counters))
+  ok('a FAILED notification is still retried (200, one email)', r2.status === 200 && counters.update === 1, JSON.stringify(r2))
+}
+
+console.log('\nD. retry route: two simultaneous retries of an EXPIRED pending notification')
+{
+  const { row } = await pendingUpdateRow(10 * MIN)
+  const counters = newCounters()
+  const results = await withHeldRow('crafttrack_notifications', row.id, 2, () => [retryNotification(row.id, retryDeps(counters)), retryNotification(row.id, retryDeps(counters))])
+  const codes = results.map((x) => x.status === 'fulfilled' ? x.value.status : 500).sort().join()
+  ok('exactly ONE email is sent', counters.update === 1, `(sent ${counters.update})`)
+  ok('one request wins (200) and the other is refused (409)', codes === '200,409', codes)
+  const after = await prisma.notification.findMany({ where: { productionUpdateId: row.productionUpdateId } })
+  ok('one row, same id, SENT', after.length === 1 && after[0].id === row.id && after[0].status === 'SENT')
+}
+
+console.log('\nD. retry route: eight simultaneous retries of an EXPIRED pending notification')
+{
+  const { row } = await pendingUpdateRow(10 * MIN)
+  const counters = newCounters()
+  const results = await Promise.allSettled(Array.from({ length: 8 }, () => retryNotification(row.id, retryDeps(counters))))
+  const codes = results.map((x) => x.status === 'fulfilled' ? x.value.status : 500)
+  ok('exactly ONE email is sent', counters.update === 1, `(sent ${counters.update})`)
+  ok('exactly one 200; every other request is 409 or 400 (never a second send)', codes.filter((c) => c === 200).length === 1 && codes.every((c) => [200, 400, 409].includes(c)), codes.join())
+}
+
+console.log('\nD. retry route: stage-published row abandoned in PENDING (claimer died mid-send)')
+{
+  const { journey, customer, stage } = await seedUpdate()
+  const mk = (ageMs, errorMessage) => prisma.notification.create({ data: { journeyId: journey.id, stageId: stage.id, stageName: 'Handcrafting', type: 'STAGE_PUBLISHED', recipientEmail: customer.email, status: 'PENDING', errorMessage, sentAt: new Date(Date.now() - ageMs) } })
+
+  const active = await mk(1 * MIN, 'HTTP 401')
+  const c0 = newCounters()
+  const r0 = await retryNotification(active.id, retryDeps(c0))
+  ok('an active stage-notification lease is rejected (409), nothing sent', r0.status === 409 && c0.stage === 0, JSON.stringify(r0))
+
+  const expired = await mk(10 * MIN, 'HTTP 401')
+  const counters = newCounters()
+  const results = await withHeldRow('crafttrack_notifications', expired.id, 2, () => [retryNotification(expired.id, retryDeps(counters)), retryNotification(expired.id, retryDeps(counters))])
+  const codes = results.map((x) => x.status === 'fulfilled' ? x.value.status : 500).sort().join()
+  ok('two simultaneous retries of the expired row send ONE email', counters.stage === 1, `(sent ${counters.stage})`)
+  ok('one 200 and one 409', codes === '200,409', codes)
+  const orig = await prisma.notification.findUnique({ where: { id: expired.id } })
+  ok('the abandoned row is handed back FAILED with its original error and timestamp', orig.status === 'FAILED' && orig.errorMessage === 'HTTP 401' && orig.sentAt.getTime() === expired.sentAt.getTime())
+  const sentRows = await prisma.notification.count({ where: { journeyId: journey.id, type: 'STAGE_PUBLISHED', status: 'SENT' } })
+  ok('exactly one new SENT attempt row was appended', sentRows === 1)
+
+  const bare = await mk(10 * MIN, null)
+  const c2 = newCounters()
+  const r2 = await retryNotification(bare.id, retryDeps(c2))
+  const bareAfter = await prisma.notification.findUnique({ where: { id: bare.id } })
+  ok('an abandoned row with no recorded error is explained as interrupted, and (a newer send already exists) is not re-sent', r2.status === 409 && c2.stage === 0 && bareAfter.status === 'FAILED' && /interrupted/i.test(bareAfter.errorMessage ?? ''), JSON.stringify([r2, bareAfter.status, bareAfter.errorMessage]))
 }
 
 console.log(`\n${pass} passed, ${fail} failed`)

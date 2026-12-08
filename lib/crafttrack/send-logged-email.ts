@@ -1,4 +1,5 @@
 import type { NotificationType, PrismaClient } from '@prisma/client'
+import { PENDING_LEASE_MS } from './notification-lease'
 
 type NotificationDb = Pick<PrismaClient, 'notification'>
 
@@ -12,10 +13,7 @@ type Input = {
   send: () => Promise<void>
 }
 
-/** How long a PENDING row counts as "another request is sending right now".
- * After this the sender is presumed dead (a serverless function cannot run this
- * long) and the row may be claimed again. */
-export const PENDING_LEASE_MS = 5 * 60 * 1000
+export { PENDING_LEASE_MS }
 
 export type LoggedEmailResult = {
   ok: boolean
