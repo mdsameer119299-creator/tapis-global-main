@@ -6,7 +6,8 @@ import { updateMediaSchema } from '@/lib/crafttrack/validation/media'
 
 export const runtime = 'nodejs'
 
-export async function PATCH(request: Request, { params }: { params: { mediaId: string } }) {
+export async function PATCH(request: Request, props: { params: Promise<{ mediaId: string }> }) {
+  const params = await props.params;
   const auth = await requireAdminSession()
   if (!auth.ok) return auth.response
 
@@ -38,7 +39,8 @@ export async function PATCH(request: Request, { params }: { params: { mediaId: s
   return NextResponse.json({ ok: true, media })
 }
 
-export async function DELETE(_request: Request, { params }: { params: { mediaId: string } }) {
+export async function DELETE(_request: Request, props: { params: Promise<{ mediaId: string }> }) {
+  const params = await props.params;
   const auth = await requireAdminSession()
   if (!auth.ok) return auth.response
 

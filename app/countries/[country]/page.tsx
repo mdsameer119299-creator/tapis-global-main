@@ -13,7 +13,7 @@ import { getCountry, getAllCountrySlugs } from '@/lib/seo-landing'
 import LandingPage from '@/components/landing/LandingPage'
 import MarketDeepDive from '@/components/landing/MarketDeepDive'
 
-type Props = { params: { country: string } }
+type Props = { params: Promise<{ country: string }> }
 
 // og:locale override — ONLY for markets where English genuinely is the
 // audience's primary language. All other target markets keep the site
@@ -32,7 +32,8 @@ export function generateStaticParams() {
   return getAllCountrySlugs().map((country) => ({ country }))
 }
 
-export function generateMetadata({ params }: Props): Metadata {
+export async function generateMetadata(props: Props): Promise<Metadata> {
+  const params = await props.params;
   const page = getCountry(params.country)
   if (!page) return {}
   return buildMetadata({
@@ -44,7 +45,8 @@ export function generateMetadata({ params }: Props): Metadata {
   })
 }
 
-export default function CountryPage({ params }: Props) {
+export default async function CountryPage(props: Props) {
+  const params = await props.params;
   const page = getCountry(params.country)
   if (!page) notFound()
 

@@ -7,7 +7,8 @@ import JourneyExperience from '@/components/crafttrack/JourneyExperience'
 
 export const dynamic = 'force-dynamic'
 
-export default async function OrderPage({ params }: { params: { orderNumber: string } }) {
+export default async function OrderPage(props: { params: Promise<{ orderNumber: string }> }) {
+  const params = await props.params;
   const session = await requireCustomerSessionOrRedirect()
 
   const order = await prisma.order.findUnique({

@@ -5,7 +5,8 @@ import { currentStageSchema } from '@/lib/crafttrack/validation/journey'
 
 export const runtime = 'nodejs'
 
-export async function PATCH(request: Request, { params }: { params: { journeyId: string } }) {
+export async function PATCH(request: Request, props: { params: Promise<{ journeyId: string }> }) {
+  const params = await props.params;
   const auth = await requireAdminSession()
   if (!auth.ok) return auth.response
 

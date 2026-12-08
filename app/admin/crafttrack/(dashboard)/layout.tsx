@@ -9,7 +9,7 @@ export const metadata = {
 }
 
 export default async function CraftTrackAdminLayout({ children }: { children: React.ReactNode }) {
-  const token = cookies().get(ADMIN_SESSION_COOKIE)?.value
+  const token = (await cookies()).get(ADMIN_SESSION_COOKIE)?.value
   const session = token ? await verifyAdminSession(token) : null
 
   // The login page itself renders without this shell (see login/page.tsx,

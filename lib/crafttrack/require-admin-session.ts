@@ -10,7 +10,7 @@ export type RequireAdminResult =
  * only protects page routes (via redirect), API routes need their own
  * explicit 401 since a redirect isn't a sensible API response. */
 export async function requireAdminSession(): Promise<RequireAdminResult> {
-  const token = cookies().get(ADMIN_SESSION_COOKIE)?.value
+  const token = (await cookies()).get(ADMIN_SESSION_COOKIE)?.value
   const session = token ? await verifyAdminSession(token) : null
 
   if (!session) {

@@ -12,7 +12,7 @@ export type RequireCustomerResult =
  * redirect, but API routes need their own explicit check since a redirect
  * isn't a sensible API response. */
 export async function requireCustomerSession(): Promise<RequireCustomerResult> {
-  const token = cookies().get(CUSTOMER_SESSION_COOKIE)?.value
+  const token = (await cookies()).get(CUSTOMER_SESSION_COOKIE)?.value
   const session = token ? await verifyCustomerSession(token) : null
 
   if (!session) {
@@ -30,7 +30,7 @@ export async function requireCustomerSession(): Promise<RequireCustomerResult> {
  * Defensive fallback behind middleware.ts, same relationship as
  * app/admin/crafttrack/(dashboard)/layout.tsx's own redirect-if-absent. */
 export async function requireCustomerSessionOrRedirect(): Promise<CustomerSessionPayload> {
-  const token = cookies().get(CUSTOMER_SESSION_COOKIE)?.value
+  const token = (await cookies()).get(CUSTOMER_SESSION_COOKIE)?.value
   const session = token ? await verifyCustomerSession(token) : null
 
   if (!session) {

@@ -3,7 +3,8 @@ import SetPasswordForm from './SetPasswordForm'
 export const metadata = { robots: { index: false, follow: false } }
 export const dynamic = 'force-dynamic'
 
-export default function SetPasswordPage({ searchParams }: { searchParams: { token?: string } }) {
+export default async function SetPasswordPage(props: { searchParams: Promise<{ token?: string }> }) {
+  const searchParams = await props.searchParams;
   const token = searchParams.token ?? ''
 
   return (

@@ -13,13 +13,14 @@ import { getIndiaLocation, getAllIndiaSlugs } from '@/lib/seo-landing'
 import LandingPage from '@/components/landing/LandingPage'
 import MarketDeepDive from '@/components/landing/MarketDeepDive'
 
-type Props = { params: { location: string } }
+type Props = { params: Promise<{ location: string }> }
 
 export function generateStaticParams() {
   return getAllIndiaSlugs().map((location) => ({ location }))
 }
 
-export function generateMetadata({ params }: Props): Metadata {
+export async function generateMetadata(props: Props): Promise<Metadata> {
+  const params = await props.params;
   const page = getIndiaLocation(params.location)
   if (!page) return {}
   return buildMetadata({
@@ -30,7 +31,8 @@ export function generateMetadata({ params }: Props): Metadata {
   })
 }
 
-export default function IndiaLocationPage({ params }: Props) {
+export default async function IndiaLocationPage(props: Props) {
+  const params = await props.params;
   const page = getIndiaLocation(params.location)
   if (!page) notFound()
 

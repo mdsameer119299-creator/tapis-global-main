@@ -7,7 +7,8 @@ export const runtime = 'nodejs'
 
 // Draft fields only — draftName/draftMessage/draftStatus. Published fields
 // are never written here; only stages/[stageId]/publish/route.ts writes them.
-export async function PATCH(request: Request, { params }: { params: { stageId: string } }) {
+export async function PATCH(request: Request, props: { params: Promise<{ stageId: string }> }) {
+  const params = await props.params;
   const auth = await requireAdminSession()
   if (!auth.ok) return auth.response
 

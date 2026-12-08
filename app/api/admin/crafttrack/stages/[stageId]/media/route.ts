@@ -18,7 +18,8 @@ const MAX_FILE_BYTES = 8 * 1024 * 1024
 // with PR3's future customer portal) — a real feature addition, not a
 // hardening change, so it's scoped as its own follow-up alongside PR3.
 
-export async function GET(_request: Request, { params }: { params: { stageId: string } }) {
+export async function GET(_request: Request, props: { params: Promise<{ stageId: string }> }) {
+  const params = await props.params;
   const auth = await requireAdminSession()
   if (!auth.ok) return auth.response
 
@@ -30,7 +31,8 @@ export async function GET(_request: Request, { params }: { params: { stageId: st
   return NextResponse.json({ ok: true, media })
 }
 
-export async function POST(request: Request, { params }: { params: { stageId: string } }) {
+export async function POST(request: Request, props: { params: Promise<{ stageId: string }> }) {
+  const params = await props.params;
   const auth = await requireAdminSession()
   if (!auth.ok) return auth.response
 

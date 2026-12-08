@@ -14,7 +14,8 @@ const MAX_FILE_BYTES = 8 * 1024 * 1024
  * of stages, and "Edit Journey Cover" has no described publish step). A
  * journey has at most one COVER row in practice — enforced here at the
  * application layer by deleting any prior one on new upload. */
-export async function POST(request: Request, { params }: { params: { journeyId: string } }) {
+export async function POST(request: Request, props: { params: Promise<{ journeyId: string }> }) {
+  const params = await props.params;
   const auth = await requireAdminSession()
   if (!auth.ok) return auth.response
 

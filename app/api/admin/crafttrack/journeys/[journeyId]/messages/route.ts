@@ -5,7 +5,8 @@ import { createMessageSchema } from '@/lib/crafttrack/validation/message'
 
 export const runtime = 'nodejs'
 
-export async function GET(_request: Request, { params }: { params: { journeyId: string } }) {
+export async function GET(_request: Request, props: { params: Promise<{ journeyId: string }> }) {
+  const params = await props.params;
   const auth = await requireAdminSession()
   if (!auth.ok) return auth.response
 
@@ -20,7 +21,8 @@ export async function GET(_request: Request, { params }: { params: { journeyId: 
 // authorType is always ADMIN here — SYSTEM messages (if any are ever
 // generated) and CUSTOMER messages (reserved, two-way messaging is a
 // listed future item) would each need their own writer, not this route.
-export async function POST(request: Request, { params }: { params: { journeyId: string } }) {
+export async function POST(request: Request, props: { params: Promise<{ journeyId: string }> }) {
+  const params = await props.params;
   const auth = await requireAdminSession()
   if (!auth.ok) return auth.response
 

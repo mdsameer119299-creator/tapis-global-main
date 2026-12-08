@@ -6,7 +6,8 @@ import { createJourneyWithStages } from '@/lib/crafttrack/journey-creation'
 
 export const runtime = 'nodejs'
 
-export async function POST(request: Request, { params }: { params: { orderId: string } }) {
+export async function POST(request: Request, props: { params: Promise<{ orderId: string }> }) {
+  const params = await props.params;
   const auth = await requireAdminSession()
   if (!auth.ok) return auth.response
 
