@@ -35,5 +35,9 @@ jobs:
         run: npx prisma validate
       - name: Run CraftTrack regression and feature tests
         run: npm run test:crafttrack
+      - name: Run CraftTrack concurrency tests (throwaway local PostgreSQL)
+        # Starts a temporary cluster in /tmp on 127.0.0.1 with synthetic data and
+        # a fake email sender; it never touches DATABASE_URL, Staging or Production.
+        run: npm run test:crafttrack:pg
       - name: Type-check the application
         run: npx tsc --noEmit
