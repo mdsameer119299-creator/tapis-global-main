@@ -94,14 +94,14 @@ model Journey {
 
   /// Snapshot of the product at order time, not a live catalogue join —
   /// so a journey never silently reflects a later edit to lib/products.ts.
-  productName String
+  productName        String
   /// Optional deep-link into the existing static catalogue (lib/products.ts).
   /// Never the source of truth for productName.
-  productSlug String?
+  productSlug        String?
   /// Customer-approved specifications captured when this piece is ordered.
   category           String?
   size               String?
-  quantity           Int      @default(1)
+  quantity           Int     @default(1)
   material           String?
   colour             String?
   designReference    String?
@@ -319,26 +319,26 @@ enum NotificationStatus {
 /// JourneyStage.templateStageId) — a retry needs to know which stage's
 /// email to resend even if the stage is later renamed or removed.
 model ProductionUpdate {
-  id                    String   @id @default(cuid())
-  stageId               String
-  stage                 JourneyStage @relation(fields: [stageId], references: [id], onDelete: Cascade)
-  draftTitle            String
-  draftBody             String
-  draftOccurredAt       DateTime @default(now())
-  draftNextMilestone    String?
-  draftEstimatedAt      DateTime?
-  publishedTitle        String?
-  publishedBody         String?
-  publishedOccurredAt   DateTime?
+  id                     String                  @id @default(cuid())
+  stageId                String
+  stage                  JourneyStage            @relation(fields: [stageId], references: [id], onDelete: Cascade)
+  draftTitle             String
+  draftBody              String
+  draftOccurredAt        DateTime                @default(now())
+  draftNextMilestone     String?
+  draftEstimatedAt       DateTime?
+  publishedTitle         String?
+  publishedBody          String?
+  publishedOccurredAt    DateTime?
   publishedNextMilestone String?
-  publishedEstimatedAt  DateTime?
-  publishedAt           DateTime?
-  publishedBy           String?
-  version               Int      @default(0)
-  createdAt             DateTime @default(now())
-  updatedAt             DateTime @updatedAt
-  media                 ProductionUpdateMedia[]
-  notifications         Notification[]
+  publishedEstimatedAt   DateTime?
+  publishedAt            DateTime?
+  publishedBy            String?
+  version                Int                     @default(0)
+  createdAt              DateTime                @default(now())
+  updatedAt              DateTime                @updatedAt
+  media                  ProductionUpdateMedia[]
+  notifications          Notification[]
 
   @@index([stageId])
   @@index([stageId, publishedAt, draftOccurredAt])
@@ -346,15 +346,15 @@ model ProductionUpdate {
 }
 
 model ProductionUpdateMedia {
-  id         String          @id @default(cuid())
-  updateId   String
-  update     ProductionUpdate @relation(fields: [updateId], references: [id], onDelete: Cascade)
-  blobPath   String
-  caption    String?
-  sortOrder  Int             @default(0)
-  isPublished Boolean       @default(false)
-  uploadedBy String?
-  uploadedAt DateTime        @default(now())
+  id          String           @id @default(cuid())
+  updateId    String
+  update      ProductionUpdate @relation(fields: [updateId], references: [id], onDelete: Cascade)
+  blobPath    String
+  caption     String?
+  sortOrder   Int              @default(0)
+  isPublished Boolean          @default(false)
+  uploadedBy  String?
+  uploadedAt  DateTime         @default(now())
 
   @@index([updateId])
   @@map("crafttrack_production_update_media")
@@ -371,7 +371,7 @@ model Notification {
   recipientEmail     String
   stageId            String?
   stageName          String?
-  subject             String?
+  subject            String?
   idempotencyKey     String?             @unique
   status             NotificationStatus  @default(SENT)
   errorMessage       String?
@@ -392,12 +392,12 @@ enum AdminRole {
 }
 
 model AdminUser {
-  id           String    @id @default(cuid())
-  email        String    @unique
-  passwordHash String
-  name         String
-  role         AdminRole @default(OWNER)
-  createdAt    DateTime  @default(now())
+  id                  String                    @id @default(cuid())
+  email               String                    @unique
+  passwordHash        String
+  name                String
+  role                AdminRole                 @default(OWNER)
+  createdAt           DateTime                  @default(now())
   passwordResetTokens AdminPasswordResetToken[]
 
   @@map("crafttrack_admin_users")
