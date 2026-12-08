@@ -35,6 +35,17 @@ function fakeDb() {
           Object.assign(row, data)
           return row
         },
+        // Mirrors the single-statement compare-and-set the real database performs:
+        // the filter is evaluated and the write applied with no await in between,
+        // so only one caller can claim a row.
+        async updateMany({ where, data }) {
+          const matches = (row) => row.id === where.id && (where.OR ?? [{}]).some((cond) =>
+            (cond.status === undefined || row.status === cond.status) &&
+            (cond.sentAt?.lt === undefined || row.sentAt < cond.sentAt.lt))
+          const hit = rows.filter(matches)
+          for (const row of hit) Object.assign(row, data)
+          return { count: hit.length }
+        },
       },
     },
   }
