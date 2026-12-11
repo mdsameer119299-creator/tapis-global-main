@@ -3,7 +3,7 @@ import { prisma } from '@/lib/prisma'
 import { requireCustomerSession } from '@/lib/crafttrack/require-customer-session'
 import { hashPassword, verifyPassword } from '@/lib/crafttrack/password'
 import { setPasswordSchema } from '@/lib/crafttrack/validation/customer-password'
-import { checkLoginRateLimit, recordFailedLoginAttempt, resetLoginRateLimit } from '@/lib/crafttrack/login-rate-limit'
+import { guardCustomerPassword, rateLimitedResponse, type AllowedGuard } from '@/lib/crafttrack/login-rate-limit'
 
 export const runtime = 'nodejs'
 
@@ -34,26 +34,34 @@ export async function POST(request: Request) {
   // A password is already set — this is a change, not first-time setup.
   // Require and verify the current password so a stolen/left-open session
   // can't silently take over the login credential permanently.
+  let limit: AllowedGuard | null = null
   if (customer.passwordHash) {
-    const rateLimitKey = `customer-password:${customerId}`
-    if (!checkLoginRateLimit(rateLimitKey).allowed) {
-      return NextResponse.json({ ok: false, error: 'Too many attempts. Please try again later.' }, { status: 429 })
-    }
+    const guard = await guardCustomerPassword(customerId)
+    if (!guard.allowed) return rateLimitedResponse(guard.retryAfterSeconds)
+    limit = guard
 
     const currentValid = parsed.data.currentPassword
       ? await verifyPassword(parsed.data.currentPassword, customer.passwordHash)
       : false
 
     if (!currentValid) {
-      recordFailedLoginAttempt(rateLimitKey)
       return NextResponse.json({ ok: false, error: 'Current password is incorrect.' }, { status: 401 })
     }
 
-    resetLoginRateLimit(rateLimitKey)
   }
 
-  const passwordHash = await hashPassword(parsed.data.password)
-  await prisma.customer.update({ where: { id: customerId }, data: { passwordHash } })
+  // The change only counts as a success once it is actually stored: counters
+  // are cleared AFTER the update, and an infrastructure failure refunds the
+  // attempt instead of resetting anything.
+  try {
+    const passwordHash = await hashPassword(parsed.data.password)
+    await prisma.customer.update({ where: { id: customerId }, data: { passwordHash } })
+  } catch (err) {
+    console.error('[crafttrack] password update failed', err)
+    await limit?.abort()
+    return NextResponse.json({ ok: false, error: 'Something went wrong. Please try again.' }, { status: 500 })
+  }
 
+  await limit?.succeed()
   return NextResponse.json({ ok: true })
 }

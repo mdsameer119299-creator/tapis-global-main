@@ -3,7 +3,8 @@ import { randomUUID } from 'node:crypto'
 import { prisma } from '@/lib/prisma'
 import { createAdminPasswordResetToken, ADMIN_PASSWORD_RESET_TTL_MS } from '@/lib/crafttrack/password-reset'
 import { sendAdminPasswordResetEmail } from '@/lib/crafttrack/admin-password-reset-email'
-import { getClientIp } from '@/lib/crafttrack/login-rate-limit'
+import { getClientIp, emailFingerprint } from '@/lib/crafttrack/login-rate-limit'
+import { resolveEmailMatch } from '@/lib/crafttrack/email-match'
 
 export const runtime = 'nodejs'
 
@@ -39,8 +40,19 @@ export async function POST(request: NextRequest) {
   if (!allowed(`ip:${ip}`) || !allowed(`email:${email}`)) return generic
 
   try {
-    const admin = await prisma.adminUser.findUnique({ where: { email } })
-    if (!admin) return generic
+    // Case-insensitive (the address was lowercased above, but may be stored
+    // with different casing). Several matches → never pick one: send nothing,
+    // same generic reply, loud log (see email-match.ts).
+    const rows = await prisma.adminUser.findMany({ where: { email: { equals: email, mode: 'insensitive' } }, take: 2 })
+    const match = resolveEmailMatch(rows)
+    if (match.kind === 'ambiguous') {
+      console.error(
+        `[crafttrack] admin password reset refused: ${match.count} admin accounts match email fingerprint ${emailFingerprint(email)} ` +
+          `case-insensitively. Resolve the duplicate (docs/CRAFTTRACK-SETUP.md → "Duplicate emails").`,
+      )
+    }
+    if (match.kind !== 'unique') return generic
+    const admin = match.row
 
     const { token, tokenHash } = createAdminPasswordResetToken()
     const expiresAt = new Date(Date.now() + ADMIN_PASSWORD_RESET_TTL_MS)

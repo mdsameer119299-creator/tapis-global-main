@@ -1,14 +1,16 @@
 import { NextResponse, type NextRequest } from 'next/server'
 import { prisma } from '@/lib/prisma'
-import { verifyPassword } from '@/lib/crafttrack/password'
+import { verifyPasswordOrBurn } from '@/lib/crafttrack/password'
 import { signCustomerSession } from '@/lib/crafttrack/session'
 import { setCustomerSessionCookie } from '@/lib/crafttrack/cookies'
 import { customerLoginSchema } from '@/lib/crafttrack/validation/customer-auth'
+import { resolveEmailMatch } from '@/lib/crafttrack/email-match'
 import {
-  checkLoginRateLimit,
-  recordFailedLoginAttempt,
-  resetLoginRateLimit,
+  guardCustomerLogin,
   getClientIp,
+  normalizeEmail,
+  emailFingerprint,
+  rateLimitedResponse,
 } from '@/lib/crafttrack/login-rate-limit'
 
 export const runtime = 'nodejs'
@@ -19,42 +21,59 @@ export async function POST(request: NextRequest) {
     return NextResponse.json({ ok: false, error: 'Enter a valid email and password.' }, { status: 400 })
   }
 
-  const { email, password } = parsed.data
+  const { password } = parsed.data
+  const email = normalizeEmail(parsed.data.email)
 
-  const ipKey = `ip:${getClientIp(request)}`
-  const emailKey = `email:${email.toLowerCase()}`
+  // Customer-only counters (separate Redis namespace from admin login).
+  const limit = await guardCustomerLogin(email, getClientIp(request))
+  if (!limit.allowed) return rateLimitedResponse(limit.retryAfterSeconds)
 
-  if (!checkLoginRateLimit(ipKey).allowed || !checkLoginRateLimit(emailKey).allowed) {
-    return NextResponse.json({ ok: false, error: 'Too many attempts. Please try again later.' }, { status: 429 })
-  }
-
-  let customer
+  let rows
   try {
-    customer = await prisma.customer.findUnique({ where: { email } })
+    // Case-insensitive, up to two rows; ambiguity fails closed (email-match.ts).
+    rows = await prisma.customer.findMany({
+      where: { email: { equals: email, mode: 'insensitive' } },
+      take: 2,
+    })
   } catch (err) {
     console.error('[crafttrack] customer login lookup failed', err)
+    await limit.abort()
     return NextResponse.json({ ok: false, error: 'Something went wrong. Please try again.' }, { status: 500 })
   }
+
+  const match = resolveEmailMatch(rows)
+  if (match.kind === 'ambiguous') {
+    console.error(
+      `[crafttrack] customer login refused: ${match.count} customers match email fingerprint ${emailFingerprint(email)} ` +
+        `case-insensitively. Resolve the duplicate (docs/CRAFTTRACK-SETUP.md → "Duplicate emails").`,
+    )
+  }
+  const customer = match.kind === 'unique' ? match.row : null
 
   // No distinct branch for "account exists but has no password set" — that
   // would leak account existence and invite an attacker to specifically
   // target that customer's order-lookup path instead. Same generic
-  // message for every failure mode: wrong email, wrong password, or no
-  // password ever set up.
-  const valid = customer?.passwordHash ? await verifyPassword(password, customer.passwordHash) : false
+  // message for every failure mode: wrong email, wrong password, no
+  // password ever set up, or ambiguous email. A full bcrypt comparison always
+  // runs (dummy hash when there is nothing to check) so timing doesn't leak either.
+  const valid = await verifyPasswordOrBurn(password, customer?.passwordHash)
 
   if (!customer || !valid) {
-    recordFailedLoginAttempt(ipKey)
-    recordFailedLoginAttempt(emailKey)
     return NextResponse.json({ ok: false, error: 'Incorrect email or password.' }, { status: 401 })
   }
 
-  resetLoginRateLimit(ipKey)
-  resetLoginRateLimit(emailKey)
+  // Counters are cleared LAST, once the session exists (see admin login).
+  let response: NextResponse
+  try {
+    const token = await signCustomerSession({ type: 'customer', scope: 'account', customerId: customer.id })
+    response = NextResponse.json({ ok: true })
+    setCustomerSessionCookie(response, token)
+  } catch (err) {
+    console.error('[crafttrack] customer session creation failed', err)
+    await limit.abort()
+    return NextResponse.json({ ok: false, error: 'Something went wrong. Please try again.' }, { status: 500 })
+  }
 
-  const token = await signCustomerSession({ type: 'customer', scope: 'account', customerId: customer.id })
-
-  const response = NextResponse.json({ ok: true })
-  setCustomerSessionCookie(response, token)
+  await limit.succeed()
   return response
 }
