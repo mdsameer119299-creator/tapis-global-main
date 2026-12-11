@@ -3,7 +3,7 @@ import { prisma } from '@/lib/prisma'
 import { requireCustomerSession } from '@/lib/crafttrack/require-customer-session'
 import { hashPassword, verifyPassword } from '@/lib/crafttrack/password'
 import { setPasswordSchema } from '@/lib/crafttrack/validation/customer-password'
-import { checkLoginRateLimit, recordFailedLoginAttempt, resetLoginRateLimit } from '@/lib/crafttrack/login-rate-limit'
+import { guardCustomerPassword, rateLimitedResponse } from '@/lib/crafttrack/login-rate-limit'
 
 export const runtime = 'nodejs'
 
@@ -35,21 +35,18 @@ export async function POST(request: Request) {
   // Require and verify the current password so a stolen/left-open session
   // can't silently take over the login credential permanently.
   if (customer.passwordHash) {
-    const rateLimitKey = `customer-password:${customerId}`
-    if (!checkLoginRateLimit(rateLimitKey).allowed) {
-      return NextResponse.json({ ok: false, error: 'Too many attempts. Please try again later.' }, { status: 429 })
-    }
+    const limit = await guardCustomerPassword(customerId)
+    if (!limit.allowed) return rateLimitedResponse(limit.retryAfterSeconds)
 
     const currentValid = parsed.data.currentPassword
       ? await verifyPassword(parsed.data.currentPassword, customer.passwordHash)
       : false
 
     if (!currentValid) {
-      recordFailedLoginAttempt(rateLimitKey)
       return NextResponse.json({ ok: false, error: 'Current password is incorrect.' }, { status: 401 })
     }
 
-    resetLoginRateLimit(rateLimitKey)
+    await limit.succeed()
   }
 
   const passwordHash = await hashPassword(parsed.data.password)

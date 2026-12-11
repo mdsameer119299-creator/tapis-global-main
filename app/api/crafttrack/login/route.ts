@@ -5,10 +5,10 @@ import { signCustomerSession } from '@/lib/crafttrack/session'
 import { setCustomerSessionCookie } from '@/lib/crafttrack/cookies'
 import { customerLoginSchema } from '@/lib/crafttrack/validation/customer-auth'
 import {
-  checkLoginRateLimit,
-  recordFailedLoginAttempt,
-  resetLoginRateLimit,
+  guardCustomerLogin,
   getClientIp,
+  normalizeEmail,
+  rateLimitedResponse,
 } from '@/lib/crafttrack/login-rate-limit'
 
 export const runtime = 'nodejs'
@@ -19,20 +19,24 @@ export async function POST(request: NextRequest) {
     return NextResponse.json({ ok: false, error: 'Enter a valid email and password.' }, { status: 400 })
   }
 
-  const { email, password } = parsed.data
+  const { password } = parsed.data
+  const email = normalizeEmail(parsed.data.email)
 
-  const ipKey = `ip:${getClientIp(request)}`
-  const emailKey = `email:${email.toLowerCase()}`
-
-  if (!checkLoginRateLimit(ipKey).allowed || !checkLoginRateLimit(emailKey).allowed) {
-    return NextResponse.json({ ok: false, error: 'Too many attempts. Please try again later.' }, { status: 429 })
-  }
+  // Customer-only counters (separate Redis namespace from admin login).
+  const limit = await guardCustomerLogin(email, getClientIp(request))
+  if (!limit.allowed) return rateLimitedResponse(limit.retryAfterSeconds)
 
   let customer
   try {
-    customer = await prisma.customer.findUnique({ where: { email } })
+    customer =
+      (await prisma.customer.findUnique({ where: { email } })) ??
+      (await prisma.customer.findFirst({
+        where: { email: { equals: email, mode: 'insensitive' } },
+        orderBy: { createdAt: 'asc' },
+      }))
   } catch (err) {
     console.error('[crafttrack] customer login lookup failed', err)
+    await limit.abort().catch(() => {})
     return NextResponse.json({ ok: false, error: 'Something went wrong. Please try again.' }, { status: 500 })
   }
 
@@ -44,13 +48,10 @@ export async function POST(request: NextRequest) {
   const valid = customer?.passwordHash ? await verifyPassword(password, customer.passwordHash) : false
 
   if (!customer || !valid) {
-    recordFailedLoginAttempt(ipKey)
-    recordFailedLoginAttempt(emailKey)
     return NextResponse.json({ ok: false, error: 'Incorrect email or password.' }, { status: 401 })
   }
 
-  resetLoginRateLimit(ipKey)
-  resetLoginRateLimit(emailKey)
+  await limit.succeed()
 
   const token = await signCustomerSession({ type: 'customer', scope: 'account', customerId: customer.id })
 

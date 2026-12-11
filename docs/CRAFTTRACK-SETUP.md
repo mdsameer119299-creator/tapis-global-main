@@ -77,6 +77,60 @@ npx tsc --noEmit
 npm run build
 ```
 
+## 6. Login rate limiting (Upstash Redis)
+
+Admin login, customer login, order lookup and customer password change are
+rate limited. Counters live in **Upstash Redis** so they are shared by every
+Vercel instance (an in-process counter is per-instance and is wiped by every
+cold start or deploy, which made lockouts appear and disappear at random).
+
+**Setup (once per Vercel project):**
+
+1. Vercel → *Storage* / *Marketplace* → **Upstash for Redis** → create a
+   database (the Free plan is enough; see cost below) and connect it to this
+   project. The integration injects `KV_REST_API_URL` and `KV_REST_API_TOKEN`
+   (a direct Upstash database uses `UPSTASH_REDIS_REST_URL` /
+   `UPSTASH_REDIS_REST_TOKEN` — either pair works).
+2. Scope the variables per environment. Use a **separate database (or at
+   least separate variables) for Preview** if you want Preview tests isolated;
+   keys are already prefixed with `VERCEL_ENV`, so Preview and Production
+   counters never collide even on one database.
+3. Redeploy so the new variables take effect.
+
+Never put the Redis token in the repo or in chat. `KV_REST_API_READ_ONLY_TOKEN`
+is not used (the limiter needs writes).
+
+**If Redis is not configured or is unreachable** the app logs a warning and
+falls back to a per-instance in-memory limiter. Rate limiting is never turned
+off, but its limits are no longer shared across instances until Redis is back.
+
+**Policy** (all windows are 15 minutes, counted from the first attempt; a
+lockout therefore lasts at most 15 minutes and blocked requests never extend
+it):
+
+| Endpoint | Namespace | Limits |
+|---|---|---|
+| Admin login | `admin-login` | 5 per email+IP pair · 10 per IP · 50 per email (all IPs) |
+| Customer login | `customer-login` | same shape, separate counters |
+| Order lookup | `order-lookup` | 5 per order+email pair · 5 per IP |
+| Customer password change | `customer-password` | 5 per customer |
+
+A successful login clears the pair/email counters. The per-IP counter only
+gets back the attempt that just succeeded, so a valid account cannot be used
+to wipe an IP's earlier failures. Attempts that fail because of an
+infrastructure error (e.g. database outage) are refunded and never count.
+Blocked responses are HTTP 429 with a `Retry-After` header and a message such as
+"Too many attempts. Please try again in about 12 minutes."
+
+**Cost:** Upstash Free is $0 (500K commands/month, 256 MB). Each login attempt
+uses roughly 1–2 commands, so typical traffic is far below the free quota.
+Beyond it, pay-as-you-go is $0.20 per 100K commands. Check
+<https://upstash.com/pricing/redis> for current numbers.
+
+**Clearing a stuck lockout** (support use): delete the key in the Upstash
+console. Keys look like `ct:rl:<env>:admin-login:pair:<hash>`; identifiers are
+SHA-256 hashed, so they are not human-readable. Or simply wait ≤ 15 minutes.
+
 ## Environment variable summary
 
 | Variable | Required for | Where to get it |
@@ -86,6 +140,7 @@ npm run build
 | `BLOB_READ_WRITE_TOKEN` | Existing public admin hero/gallery uploads | Existing Vercel Blob store |
 | `CRAFTTRACK_PRIVATE_BLOB_READ_WRITE_TOKEN` | Private dated production-update photos | Separate Private Vercel Blob store |
 | `ADMIN_SEED_EMAIL` / `ADMIN_SEED_PASSWORD` | First admin login | You choose these |
+| `KV_REST_API_URL` + `KV_REST_API_TOKEN` (or `UPSTASH_REDIS_REST_URL` + `UPSTASH_REDIS_REST_TOKEN`) | Shared login rate limiting (optional — falls back to per-instance memory) | Vercel Marketplace → Upstash for Redis |
 
 None of these are required for the rest of the site to build or run — every
 other page is unaffected if they're absent. Only CraftTrack's own routes
