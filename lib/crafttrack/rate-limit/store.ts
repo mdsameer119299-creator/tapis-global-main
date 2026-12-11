@@ -31,6 +31,8 @@ export type AcquireResult = { allowed: true } | { allowed: false; retryAfterMs: 
 export interface RateLimitStore {
   acquire(rules: Rule[]): Promise<AcquireResult>
   release(rules: Rule[]): Promise<void>
+  /** Number of live counters held in process memory (memory stores only; tests/diagnostics). */
+  size?(): number
 }
 
 // ── Lua (executed atomically by Redis) ───────────────────────────────────────
@@ -107,8 +109,38 @@ export function createRedisStore(redis: RedisEvalClient): RateLimitStore {
 // off — and (b) as the test double. JS is single-threaded and acquire() has
 // no await, so it is atomic just like the Lua script.
 
-export function createMemoryStore(now: () => number = Date.now): RateLimitStore {
+export type MemoryStoreOptions = {
+  /** Above this many counters, expired ones are swept (at most once a second). */
+  sweepThreshold?: number
+  /** Hard ceiling on live counters. If an attacker sprays unique emails/IPs
+   * past it, the oldest 10% are evicted so instance memory stays bounded.
+   * Eviction only ever happens under that kind of flood; it forgets the
+   * oldest counters rather than failing logins for everyone. */
+  hardCap?: number
+}
+
+export function createMemoryStore(now: () => number = Date.now, opts: MemoryStoreOptions = {}): RateLimitStore {
+  const sweepThreshold = opts.sweepThreshold ?? 5_000
+  const hardCap = opts.hardCap ?? 100_000
   const counters = new Map<string, { count: number; expiresAt: number }>()
+  let lastSweep = 0
+
+  // Counters are otherwise only removed when touched again, so a flood of
+  // one-off keys would grow the map forever in the (long-lived) fallback.
+  function keepBounded() {
+    if (counters.size > sweepThreshold && now() - lastSweep >= 1000) {
+      lastSweep = now()
+      const t = now()
+      counters.forEach((e, k) => {
+        if (e.expiresAt <= t) counters.delete(k)
+      })
+    }
+    if (counters.size >= hardCap) {
+      Array.from(counters.keys())
+        .slice(0, Math.ceil(hardCap / 10))
+        .forEach((k) => counters.delete(k))
+    }
+  }
 
   function live(key: string) {
     const entry = counters.get(key)
@@ -121,7 +153,9 @@ export function createMemoryStore(now: () => number = Date.now): RateLimitStore 
   }
 
   return {
+    size: () => counters.size,
     async acquire(rules) {
+      keepBounded()
       let retryAfterMs = 0
       let blocked = false
       for (const r of rules) {

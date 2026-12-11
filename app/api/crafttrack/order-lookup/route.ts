@@ -34,7 +34,7 @@ export async function POST(request: NextRequest) {
     })
   } catch (err) {
     console.error('[crafttrack] order lookup failed', err)
-    await limit.abort().catch(() => {})
+    await limit.abort()
     return NextResponse.json({ ok: false, error: 'Something went wrong. Please try again.' }, { status: 500 })
   }
 
@@ -44,11 +44,19 @@ export async function POST(request: NextRequest) {
     return NextResponse.json({ ok: false, error: 'We couldn’t find an order matching those details.' }, { status: 401 })
   }
 
+  // Counters are cleared LAST, once the session exists: a failure to sign the
+  // token or set the cookie must never wipe brute-force state.
+  let response: NextResponse
+  try {
+    const token = await signCustomerSession({ type: 'customer', scope: 'order', customerId: order.customerId, orderId: order.id })
+    response = NextResponse.json({ ok: true, orderNumber: order.orderNumber })
+    setCustomerSessionCookie(response, token)
+  } catch (err) {
+    console.error('[crafttrack] order session creation failed', err)
+    await limit.abort()
+    return NextResponse.json({ ok: false, error: 'Something went wrong. Please try again.' }, { status: 500 })
+  }
+
   await limit.succeed()
-
-  const token = await signCustomerSession({ type: 'customer', scope: 'order', customerId: order.customerId, orderId: order.id })
-
-  const response = NextResponse.json({ ok: true, orderNumber: order.orderNumber })
-  setCustomerSessionCookie(response, token)
   return response
 }

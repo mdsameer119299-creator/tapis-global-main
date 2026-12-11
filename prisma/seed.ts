@@ -26,7 +26,9 @@ const STANDARD_TEMPLATE_STAGES = [
 ]
 
 async function seedAdminUser() {
-  const email = process.env.ADMIN_SEED_EMAIL
+  // Normalized so the seed can never create a second admin that differs from
+  // an existing one only by case (see docs/CRAFTTRACK-SETUP.md → Duplicate emails).
+  const email = process.env.ADMIN_SEED_EMAIL?.trim().toLowerCase()
   const password = process.env.ADMIN_SEED_PASSWORD
 
   if (!email || !password) {
@@ -40,7 +42,7 @@ async function seedAdminUser() {
     )
   }
 
-  const existing = await prisma.adminUser.findUnique({ where: { email } })
+  const existing = await prisma.adminUser.findFirst({ where: { email: { equals: email, mode: 'insensitive' } } })
   if (existing) {
     console.log(`Admin user ${email} already exists — skipping (change the password via the admin UI, not this script).`)
     return

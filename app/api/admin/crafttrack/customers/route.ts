@@ -39,7 +39,13 @@ export async function POST(request: NextRequest) {
     return NextResponse.json({ ok: false, error: parsed.error.issues[0]?.message ?? 'Invalid request.' }, { status: 400 })
   }
 
-  const existing = await prisma.customer.findUnique({ where: { email: parsed.data.email } })
+  // Case-insensitive: Customer.email is only case-SENSITIVE-unique, and a
+  // case-variant duplicate makes customer login ambiguous (it then fails
+  // closed — see lib/crafttrack/email-match.ts).
+  const existing = await prisma.customer.findFirst({
+    where: { email: { equals: parsed.data.email, mode: 'insensitive' } },
+    select: { id: true },
+  })
   if (existing) {
     return NextResponse.json({ ok: false, error: 'A customer with this email already exists.' }, { status: 409 })
   }

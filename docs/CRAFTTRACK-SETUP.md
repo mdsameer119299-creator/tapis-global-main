@@ -110,7 +110,7 @@ it):
 
 | Endpoint | Namespace | Limits |
 |---|---|---|
-| Admin login | `admin-login` | 5 per email+IP pair · 10 per IP · 50 per email (all IPs) |
+| Admin login | `admin-login` | 5 per email+IP pair · 10 per IP (IPv6: per /64) · 50 per email (all IPs) |
 | Customer login | `customer-login` | same shape, separate counters |
 | Order lookup | `order-lookup` | 5 per order+email pair · 5 per IP |
 | Customer password change | `customer-password` | 5 per customer |
@@ -130,6 +130,111 @@ Beyond it, pay-as-you-go is $0.20 per 100K commands. Check
 **Clearing a stuck lockout** (support use): delete the key in the Upstash
 console. Keys look like `ct:rl:<env>:admin-login:pair:<hash>`; identifiers are
 SHA-256 hashed, so they are not human-readable. Or simply wait ≤ 15 minutes.
+
+### Degraded mode: Redis missing or unreachable
+
+The limiter never fails open and never takes login down, but **without Redis
+the protection is weaker, and the app says so loudly.** Search the Vercel
+runtime logs for `[crafttrack][rate-limit]`:
+
+| Log line | Level | Meaning |
+|---|---|---|
+| `NOT_CONFIGURED` | error in Production, warn elsewhere | No Redis env vars. Per-instance limiter in use. Logged once per instance start. |
+| `DEGRADED` | error | Redis errored or timed out (2 s). Logged immediately, then at most once a minute with how many attempts were handled this way. |
+| `RECOVERED` | warn | Redis answered again; limits are shared again. |
+
+`getRateLimitStatus()` (`lib/crafttrack/login-rate-limit.ts`) returns
+`{ mode, sharedAcrossInstances, degradedDecisions }` for any future health check.
+
+**Implications — read before relying on it:**
+
+- Per-instance counters are **not shared**. An attacker spread over N running
+  instances effectively gets about N × the normal attempts per window, and an
+  instance's counters vanish on cold start/redeploy. Limits are still enforced
+  *per instance*, so brute force remains slow — just not capped globally.
+- Attempts counted in memory during an outage are **not** carried into Redis
+  afterwards, and a lockout seen on one instance may not exist on another.
+- While Redis hangs (rather than refusing connections) each login attempt can
+  wait up to 2 s before falling back.
+- The 15-minute `Retry-After` shown to a user reflects only the instance that
+  answered during an outage.
+- Alert on the word `DEGRADED` (and on `NOT_CONFIGURED` in Production). Treat a
+  sustained `DEGRADED` as an incident. For a second, platform-level layer you
+  can additionally add a Vercel Firewall rate-limit rule on
+  `/api/admin/crafttrack/login`.
+- Trade-off chosen: fall back to the weaker limiter rather than fail closed,
+  because failing closed would let a third-party outage lock the admin out of
+  the panel entirely.
+
+### Client identity (IPv6)
+
+IPv4 addresses are used as-is. IPv6 clients are bucketed by their **/64** (one
+subscriber normally owns a whole /64, so per-address limits could otherwise be
+bypassed by rotating addresses). IPv4-mapped IPv6 collapses to the IPv4
+address; anything that is not a valid IP becomes `unknown`, in which case the
+IP-wide rule is skipped (the email rules still apply). The address comes from
+`x-forwarded-for`, which Vercel sets to the real client IP and overwrites if a
+client supplies its own; if the site is ever put behind another proxy/CDN,
+revisit `getClientIp`.
+
+### Session creation and counter reset
+
+Counters are cleared only as the **last** step of a login: password verified →
+session token signed → cookie set on the response → *then* `succeed()`. If
+signing or cookie-setting fails, the attempt is refunded (`abort()`: it gives
+back that one attempt only) and earlier failures remain counted, so a broken
+session secret cannot be used to wipe brute-force state. Password change clears
+its counter only after the new password is stored.
+
+### Duplicate emails (case-variants)
+
+`Customer.email` and `AdminUser.email` are unique **case-sensitively**, so
+`Admin@x.com` and `admin@x.com` can both exist. Paths that could create such
+rows: the seed script (`ADMIN_SEED_EMAIL` used to be stored as typed — now
+trimmed/lower-cased and checked case-insensitively), staff creating customers
+with different casing (the create route now rejects case-variants), and the
+order-creation customer upsert, which still matches by exact email.
+
+**Policy (fail closed):** logins and admin password-reset requests look the
+email up case-insensitively. Exactly one match → used. **Two or more matches →
+nobody is authenticated and nothing is sent**: login gets the same generic
+"Incorrect email or password." (the attempt still counts), the reset request
+gets the usual generic reply, and the server logs
+`login refused: N admin accounts match email fingerprint <12 hex>` (customers:
+`N customers match …`). The fingerprint is the first 12 hex chars of
+`sha256(lowercased email)`; to find the address:
+`printf '%s' 'name@example.com' | sha256sum | cut -c1-12`. No address is logged.
+The system never picks "the oldest" account on its own.
+
+**Check whether you have duplicates (read-only; run in the Supabase SQL editor):**
+
+```sql
+SELECT lower(email) AS email_lc, count(*) AS accounts
+FROM crafttrack_admin_users GROUP BY 1 HAVING count(*) > 1;
+
+SELECT lower(email) AS email_lc, count(*) AS accounts
+FROM crafttrack_customers GROUP BY 1 HAVING count(*) > 1;
+```
+
+**Safe resolution (an operator decision — do it in a maintenance window, after a
+backup, ideally rehearsed on staging first):**
+
+1. Decide the canonical account yourself (which one holds the working
+   password / has orders) — don't assume the oldest.
+2. Admins: delete the extra row (its reset tokens go with it) or change its
+   email to something distinct. Customers: re-point the extra row's orders and
+   any other referencing rows to the kept customer, then delete the extra row.
+3. Prevent recurrence with case-insensitive unique indexes (Prisma's schema
+   can't express these; add them as a raw SQL migration *after* the cleanup —
+   creation fails harmlessly if duplicates remain):
+
+```sql
+CREATE UNIQUE INDEX crafttrack_admin_users_email_lower_key ON crafttrack_admin_users (lower(email));
+CREATE UNIQUE INDEX crafttrack_customers_email_lower_key ON crafttrack_customers (lower(email));
+```
+
+4. Until then, an affected person is told "Incorrect email or password" —
+   recognise it by the `refused: N … match` log line, not by user reports.
 
 ## Environment variable summary
 

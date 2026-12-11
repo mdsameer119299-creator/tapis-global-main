@@ -507,6 +507,119 @@ section('Fallback: Redis down or missing never disables limiting')
   lim.__setRateLimitStoreForTests(null)
 }
 
+section('Degraded mode is loud and cannot be mistaken for shared protection')
+{
+  let t = 1_000_000
+  const logs = { error: [], warn: [] }
+  const log = { error: (...a) => logs.error.push(a.join(' ')), warn: (...a) => logs.warn.push(a.join(' ')) }
+  let redisUp = false
+  const flaky = {
+    async acquire(r) { if (!redisUp) throw new Error('ECONNREFUSED'); return { allowed: true } },
+    async release() { if (!redisUp) throw new Error('ECONNREFUSED') },
+  }
+  const rs = lim.createResilientStore(flaky, createMemoryStore(() => t), { log, now: () => t, logIntervalMs: 60_000 })
+  const r = [rule('deg:k', 100, MIN)]
+
+  ok('healthy at start: status is redis + shared', rs.status().mode === 'redis' && rs.status().sharedAcrossInstances === true)
+  await rs.acquire(r)
+  ok('first failure logs immediately at ERROR level', logs.error.length === 1)
+  ok('…naming DEGRADED, PER-INSTANCE and NOT shared (cannot be read as shared protection)',
+    /DEGRADED/.test(logs.error[0]) && /PER-INSTANCE/.test(logs.error[0]) && /NOT shared/.test(logs.error[0]), logs.error[0])
+  ok('…mentions the multiplication effect across instances', /multiplied by the number of running instances/.test(logs.error[0]))
+  ok('…and carries no URL/token', !/https?:\/\/|token=/i.test(logs.error[0]))
+  ok('status() now reports degraded-memory and NOT shared', rs.status().mode === 'degraded-memory' && rs.status().sharedAcrossInstances === false)
+
+  for (let i = 0; i < 20; i++) { t += 1000; await rs.acquire(r) }
+  ok('repeat failures inside the interval are throttled (no log flood)', logs.error.length === 1, `errors=${logs.error.length}`)
+  t += 60_000
+  await rs.acquire(r)
+  ok('after the interval it reports again, with how many attempts ran degraded', logs.error.length === 2 && /21 attempt\(s\) handled in degraded mode/.test(logs.error[1]), logs.error[1])
+  ok('status counts degraded decisions', rs.status().degradedDecisions >= 22)
+
+  redisUp = true
+  await rs.acquire(r)
+  ok('recovery logs exactly one RECOVERED line saying limits are shared again',
+    logs.warn.length === 1 && /RECOVERED/.test(logs.warn[0]) && /shared across instances again/.test(logs.warn[0]), logs.warn.join('|'))
+  ok('status back to redis + shared', rs.status().mode === 'redis' && rs.status().sharedAcrossInstances === true)
+  await rs.acquire(r)
+  ok('no repeated RECOVERED lines', logs.warn.length === 1)
+  redisUp = false
+  await rs.acquire(r)
+  ok('a NEW outage logs again immediately', logs.error.length === 3)
+}
+
+section('Unconfigured Redis is reported, loudly in production')
+{
+  const savedEnv = { ...process.env }
+  for (const k of ['UPSTASH_REDIS_REST_URL', 'UPSTASH_REDIS_REST_TOKEN', 'KV_REST_API_URL', 'KV_REST_API_TOKEN']) delete process.env[k]
+  const oe = console.error, ow = console.warn
+  const seen = { error: [], warn: [] }
+  console.error = (...a) => seen.error.push(a.join(' '))
+  console.warn = (...a) => seen.warn.push(a.join(' '))
+
+  process.env.VERCEL_ENV = 'production'
+  lim.__setRateLimitStoreForTests(null)
+  await lim.guardAdminLogin('prod@x.com', '1.2.3.4')
+  const prodStatus = lim.getRateLimitStatus()
+
+  process.env.VERCEL_ENV = 'preview'
+  lim.__setRateLimitStoreForTests(null)
+  await lim.guardAdminLogin('prev@x.com', '1.2.3.4')
+
+  console.error = oe; console.warn = ow
+  for (const k of Object.keys(process.env)) if (!(k in savedEnv)) delete process.env[k]
+  Object.assign(process.env, savedEnv)
+
+  ok('production: NOT_CONFIGURED is logged at ERROR level', seen.error.length === 1 && /NOT_CONFIGURED/.test(seen.error[0]), JSON.stringify(seen))
+  ok('…saying PER-INSTANCE and NOT shared, resets on cold start', /PER-INSTANCE/.test(seen.error[0]) && /NOT shared/.test(seen.error[0]) && /cold start/.test(seen.error[0]))
+  ok('preview: logged as a warning instead', seen.warn.length === 1 && /NOT_CONFIGURED/.test(seen.warn[0]))
+  ok('getRateLimitStatus() says unconfigured-memory and not shared', prodStatus.mode === 'unconfigured-memory' && prodStatus.sharedAcrossInstances === false, JSON.stringify(prodStatus))
+  lim.__setRateLimitStoreForTests(null)
+}
+
+section('IPv6 clients are bucketed by /64 (no address-rotation bypass)')
+{
+  const n = lim.normalizeIp
+  ok('IPv4 unchanged', n('203.0.113.9') === '203.0.113.9')
+  ok('two addresses in one /64 share a bucket', n('2001:db8:1:2::1') === n('2001:db8:1:2:abcd:ef01:2345:6789'))
+  ok('different /64s differ', n('2001:db8:1:2::1') !== n('2001:db8:1:3::1'))
+  ok('compressed and expanded forms agree', n('2001:db8::1') === n('2001:0db8:0000:0000:0000:0000:0000:0001'))
+  ok('uppercase / brackets / zone ids normalized', n('[2001:DB8:1:2::1]') === n('2001:db8:1:2::9') && n('fe80::1%eth0') === n('fe80::2'))
+  ok('IPv4-mapped IPv6 collapses to the IPv4 address', n('::ffff:203.0.113.9') === '203.0.113.9')
+  ok('garbage becomes unknown', n('not-an-ip') === 'unknown' && n('') === 'unknown' && n('1.2.3') === 'unknown')
+  lim.__setRateLimitStoreForTests(createMemoryStore())
+  const res = []
+  for (let i = 0; i < 12; i++) res.push(await lim.guardAdminLogin(`rot${i}@x.com`, `2001:db8:aaaa:bbbb:${i.toString(16)}::1`))
+  ok('rotating through addresses of one /64 still hits the per-IP limit (10)', countAllowed(res) === 10, `allowed=${countAllowed(res)}`)
+  lim.__setRateLimitStoreForTests(null)
+}
+
+section('In-memory fallback stays bounded')
+{
+  let t = 5_000_000
+  const small = createMemoryStore(() => t, { sweepThreshold: 10, hardCap: 10_000 })
+  for (let i = 0; i < 200; i++) await small.acquire([rule(`sweep:${i}`, 5, 1000)])
+  t += 5000
+  await small.acquire([rule('sweep:trigger', 5, 1000)])
+  ok('expired counters are swept once past the threshold (no unbounded growth)', small.size() <= 2, `size=${small.size()}`)
+
+  const capped = createMemoryStore(() => t, { sweepThreshold: 1_000_000, hardCap: 50 })
+  for (let i = 0; i < 400; i++) await capped.acquire([rule(`cap:${i}`, 5, 10 * MIN)])
+  ok('a flood of unique live keys is capped by evicting the oldest (memory stays bounded)', capped.size() <= 50, `size=${capped.size()}`)
+  const r = [rule('cap:fresh', 2, 10 * MIN)]
+  await capped.acquire(r); await capped.acquire(r)
+  ok('limits still enforced for current keys under the cap', (await capped.acquire(r)).allowed === false)
+}
+
+section('Email-match policy: never guess between duplicates')
+{
+  const { resolveEmailMatch } = jiti('../lib/crafttrack/email-match.ts')
+  ok('0 rows → none', resolveEmailMatch([]).kind === 'none')
+  ok('1 row → that row', resolveEmailMatch([{ id: 1 }]).row.id === 1)
+  const amb = resolveEmailMatch([{ id: 1 }, { id: 2 }])
+  ok('2+ rows → ambiguous with no row exposed (oldest/first is NOT chosen)', amb.kind === 'ambiguous' && amb.count === 2 && !('row' in amb))
+}
+
 section('Script sanity')
 ok('acquire script checks all rules before incrementing any', ACQUIRE_SCRIPT.indexOf("redis.call('INCR'") > ACQUIRE_SCRIPT.indexOf('if blocked == 1'))
 ok('release script supports reset and refund', RELEASE_SCRIPT.includes("'reset'") && RELEASE_SCRIPT.includes('DECR'))
