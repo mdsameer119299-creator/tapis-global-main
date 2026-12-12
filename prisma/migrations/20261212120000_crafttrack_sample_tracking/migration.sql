@@ -103,7 +103,9 @@ CREATE TABLE "crafttrack_sample_updates" (
   "createdAt" TIMESTAMP(3) NOT NULL DEFAULT CURRENT_TIMESTAMP,
   "updatedAt" TIMESTAMP(3) NOT NULL,
   CONSTRAINT "crafttrack_sample_updates_pkey" PRIMARY KEY ("id"),
-  CONSTRAINT "crafttrack_sample_updates_workflow_check" CHECK ("workflow" = 'CUSTOMER_REQUEST')
+  CONSTRAINT "crafttrack_sample_updates_workflow_check" CHECK ("workflow" = 'CUSTOMER_REQUEST'),
+  -- progress updates belong to the six-stage workflow only: never a Ready Sample Dispatch stage
+  CONSTRAINT "crafttrack_sample_updates_stage_check" CHECK ("stage" IN ('ORDER_RECEIVED','PREPARATION','QUALITY_CHECK','READY_FOR_DISPATCH','DISPATCHED','CLIENT_EVALUATION'))
 );
 
 -- ONE private media table for: update photos, item photographs, courier receipts / AWB slips.

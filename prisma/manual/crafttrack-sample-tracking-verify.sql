@@ -92,7 +92,10 @@ SELECT id, status, "sentAt" FROM crafttrack_sample_notifications WHERE (status =
 SELECT conname, pg_get_constraintdef(oid) AS definition FROM pg_constraint
 WHERE conname IN ('crafttrack_sample_dispatch_items_dispatchId_fkey','crafttrack_sample_dispatch_items_sampleItemId_fkey',
                   'crafttrack_sample_media_updateId_fkey','crafttrack_sample_media_sampleItemId_fkey','crafttrack_sample_media_dispatchId_fkey',
-                  'crafttrack_sample_stages_sampleOrderId_fkey','crafttrack_sample_stages_workflow_stage_check','crafttrack_sample_notifications_sent_check')
+                  'crafttrack_sample_stages_sampleOrderId_fkey','crafttrack_sample_stages_workflow_stage_check','crafttrack_sample_notifications_sent_check','crafttrack_sample_updates_stage_check')
 ORDER BY 1;
--- expect 8 rows. The three composite unique indexes they depend on (expect 3 rows):
+-- expect 9 rows. The three composite unique indexes they depend on (expect 3 rows):
 SELECT indexname FROM pg_indexes WHERE indexname IN ('crafttrack_sample_items_id_sampleOrderId_key','crafttrack_sample_updates_id_sampleOrderId_key','crafttrack_sample_dispatches_id_sampleOrderId_key') ORDER BY 1;
+
+-- 11. Expect ZERO rows: no progress update may use a Ready Sample Dispatch stage
+SELECT id, stage FROM crafttrack_sample_updates WHERE stage NOT IN ('ORDER_RECEIVED','PREPARATION','QUALITY_CHECK','READY_FOR_DISPATCH','DISPATCHED','CLIENT_EVALUATION');

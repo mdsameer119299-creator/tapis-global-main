@@ -34,6 +34,6 @@ UNION ALL SELECT 'crafttrack_admin_users', count(*) FROM crafttrack_admin_users;
 --    address must match staging, never production.
 SELECT current_database() AS db, inet_server_addr() AS server_addr, now() AS checked_at;
 
--- 6. Expect 0 rows: none of the new constraints / indexes may already exist (they are created together with the tables).
+-- 6. Expect 0 rows: none of the new constraints / indexes (incl. crafttrack_sample_updates_stage_check) may already exist (they are created together with the tables).
 SELECT conname AS constraint_already_exists FROM pg_constraint WHERE conname LIKE 'crafttrack_sample_%';
 SELECT indexname AS index_already_exists FROM pg_indexes WHERE indexname LIKE 'crafttrack_sample_%';

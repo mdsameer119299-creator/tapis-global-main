@@ -709,6 +709,8 @@ test('migration encodes order isolation, stage-workflow integrity and the notifi
   assert.match(fk('crafttrack_sample_stages_sampleOrderId_fkey'), /^FOREIGN KEY \("sampleOrderId","workflow"\) REFERENCES "crafttrack_sample_orders"\("id","workflow"\)/)
   for (const t of ['items', 'updates', 'dispatches']) assert.match(sql, new RegExp(`CREATE UNIQUE INDEX "crafttrack_sample_${t}_id_sampleOrderId_key" ON "crafttrack_sample_${t}"\\("id","sampleOrderId"\\)`))
   assert.match(sql, /"crafttrack_sample_stages_workflow_stage_check"/)
+  const us = /"crafttrack_sample_updates_stage_check" CHECK \("stage" IN \(([^)]*)\)\)/.exec(sql); assert.ok(us, 'updates stage check')
+  assert.deepEqual(us[1].split(',').map((x) => x.trim().replace(/'/g, '')), ['ORDER_RECEIVED', 'PREPARATION', 'QUALITY_CHECK', 'READY_FOR_DISPATCH', 'DISPATCHED', 'CLIENT_EVALUATION'])
   assert.match(sql, /"sentAt" TIMESTAMP\(3\),/); assert.ok(!/"sentAt" TIMESTAMP\(3\) NOT NULL/.test(sql))
   assert.match(sql, /CHECK \(\("status" = 'SENT'\) = \("sentAt" IS NOT NULL\)\)/)
   // still additive and still touches only new sample objects

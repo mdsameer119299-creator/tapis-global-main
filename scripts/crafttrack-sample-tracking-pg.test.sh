@@ -110,8 +110,8 @@ expect_err "ready-dispatch order cannot sit at QUALITY_CHECK" "stage_workflow_ch
 expect_err "ready-dispatch order cannot sit at CLIENT_EVALUATION" "stage_workflow_check" "UPDATE crafttrack_sample_orders SET \"currentStage\"='CLIENT_EVALUATION' WHERE id='o2'"
 expect_err "customer-request order cannot sit at READY_TO_DISPATCH" "stage_workflow_check" "UPDATE crafttrack_sample_orders SET \"currentStage\"='READY_TO_DISPATCH' WHERE id='o1'"
 q -c "UPDATE crafttrack_sample_orders SET \"currentStage\"='READY_TO_DISPATCH' WHERE id='o2'; UPDATE crafttrack_sample_orders SET \"currentStage\"='READY_TO_DISPATCH' WHERE id='o2'" >/dev/null && ok "ready-dispatch order may sit at READY_TO_DISPATCH" || bad "ready-dispatch READY_TO_DISPATCH"
-expect_err "ready-dispatch order cannot get a progress update (composite FK + CHECK)" "foreign key|workflow_check" "INSERT INTO crafttrack_sample_updates (id,\"sampleOrderId\",workflow,stage,title,body,\"updatedAt\") VALUES ('ux','o2','CUSTOMER_REQUEST','READY_TO_DISPATCH','t','b',now())"
-expect_err "ready-dispatch order cannot get a progress update even if labelled READY_DISPATCH" "workflow_check" "INSERT INTO crafttrack_sample_updates (id,\"sampleOrderId\",workflow,stage,title,body,\"updatedAt\") VALUES ('uy','o2','READY_DISPATCH','READY_TO_DISPATCH','t','b',now())"
+expect_err "ready-dispatch order cannot get a progress update (composite FK + CHECK)" "foreign key|workflow_check" "INSERT INTO crafttrack_sample_updates (id,\"sampleOrderId\",workflow,stage,title,body,\"updatedAt\") VALUES ('ux','o2','CUSTOMER_REQUEST','ORDER_RECEIVED','t','b',now())"
+expect_err "ready-dispatch order cannot get a progress update even if labelled READY_DISPATCH" "workflow_check" "INSERT INTO crafttrack_sample_updates (id,\"sampleOrderId\",workflow,stage,title,body,\"updatedAt\") VALUES ('uy','o2','READY_DISPATCH','ORDER_RECEIVED','t','b',now())"
 expect_err "ready-dispatch order cannot get a quality check" "foreign key|workflow_check" "INSERT INTO crafttrack_sample_quality_checks (id,\"sampleOrderId\",result,\"checkedBy\") VALUES ('qx','o2','PASS','a')"
 q -c "INSERT INTO crafttrack_sample_quality_checks (id,\"sampleOrderId\",result,\"checkedBy\") VALUES ('q1','o1','PASS','a')" >/dev/null && ok "customer-request order accepts a quality check" || bad "customer-request quality check"
 expect_err "quality result must be PASS or FAIL" "invalid input value for enum" "INSERT INTO crafttrack_sample_quality_checks (id,\"sampleOrderId\",result,\"checkedBy\") VALUES ('q2','o1','MAYBE','a')"
@@ -168,6 +168,19 @@ q -c "UPDATE crafttrack_sample_media SET \"isPublished\"=true, \"publishedAt\"=n
 q -c "INSERT INTO crafttrack_sample_notifications (id,\"sampleOrderId\",type,\"recipientEmail\",subject,\"idempotencyKey\") VALUES ('n1','o1','DISPATCHED','c@example.test','s','sample-dispatched:d1')" >/dev/null && ok "notification row accepted" || bad "notification row"
 expect_err "duplicate notification idempotency key rejected" "unique|duplicate" "INSERT INTO crafttrack_sample_notifications (id,\"sampleOrderId\",type,\"recipientEmail\",subject,\"idempotencyKey\") VALUES ('n2','o1','DISPATCHED','c@example.test','s','sample-dispatched:d1')"
 
+
+# ── progress update stage restriction ───────────────────────────────────────
+USQL="INSERT INTO crafttrack_sample_updates (id,\"sampleOrderId\",workflow,stage,title,body,\"updatedAt\") VALUES"
+for st in SAMPLES_BEING_SENT READY_TO_DISPATCH; do
+  expect_err "update stage $st is rejected (CUSTOMER_REQUEST order)" "updates_stage_check" "$USQL ('ux','o1','CUSTOMER_REQUEST','$st','t','b',now())"
+  expect_err "update stage $st is rejected even via a direct edit of an existing update" "updates_stage_check" "UPDATE crafttrack_sample_updates SET stage='$st' WHERE id='u1'"
+done
+for st in ORDER_RECEIVED PREPARATION QUALITY_CHECK READY_FOR_DISPATCH DISPATCHED CLIENT_EVALUATION; do
+  q -c "$USQL ('uv-$st','o1','CUSTOMER_REQUEST','$st','t','b',now())" >/dev/null && ok "update stage $st is accepted" || bad "update stage $st accepted"
+done
+eq "exactly the six valid stages were stored (plus the original)" "$(q -c "SELECT count(DISTINCT stage) FROM crafttrack_sample_updates")" "6"
+eq "no update uses a Ready Sample Dispatch stage (verify query 11 is empty)" "$(q -c "SELECT count(*) FROM crafttrack_sample_updates WHERE stage NOT IN ('ORDER_RECEIVED','PREPARATION','QUALITY_CHECK','READY_FOR_DISPATCH','DISPATCHED','CLIENT_EVALUATION')")" "0"
+q -c "DELETE FROM crafttrack_sample_updates WHERE id LIKE 'uv-%'" >/dev/null
 
 # ── NEGATIVE TESTS: cross-order relationships must be rejected by the database ───────────────
 # Setup: two orders, each with its own item / dispatch / update. o1 (CUSTOMER_REQUEST) owns u1,i1,d1,d2; o2 (READY_DISPATCH) owns i2,d3.

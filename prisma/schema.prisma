@@ -612,7 +612,8 @@ model SampleStage {
 }
 
 /// Progress updates: CUSTOMER_REQUEST workflow only (enforced by the composite
-/// foreign key + CHECK on `workflow`).
+/// foreign key + CHECK on `workflow`); `stage` is restricted by a DB CHECK to the six
+/// Customer Request stages (Prisma cannot express CHECKs; see the migration).
 model SampleUpdate {
   id            String         @id @default(cuid())
   sampleOrderId String
