@@ -550,6 +550,15 @@ test('logged sample email: duplicates are suppressed; failures are recorded and 
   assert.equal(fake.tables.notifications.length, 2); assert.equal(sends, 3)
 })
 
+test('stage-change email type is represented in Prisma and has an additive enum migration', () => {
+  const schema = readFileSync(resolve(ROOT, 'prisma/schema.prisma'), 'utf8')
+  const migration = readFileSync(resolve(ROOT, 'prisma/migrations/20261213100000_crafttrack_sample_stage_changed_notification/migration.sql'), 'utf8')
+  const enumBlock = /enum SampleNotificationType \{([\s\S]*?)\}/.exec(schema)
+  assert.ok(enumBlock, 'SampleNotificationType exists')
+  assert.match(enumBlock[1], /STAGE_CHANGED/)
+  assert.match(migration, /ALTER TYPE "SampleNotificationType" ADD VALUE IF NOT EXISTS 'STAGE_CHANGED'/)
+})
+
 test('simultaneous identical sends deliver exactly once', async () => {
   const fake = makeFakeDb(); const { sample } = await newSample(fake); let sends = 0
   const run = () => NT.sendLoggedSampleEmail({ sampleOrderId: sample.id, type: 'EVALUATION_REQUESTED', recipientEmail: 'c@x', idempotencyKey: 'dup', subject: 's', send: async () => { sends++ } }, { db: fake.db })
