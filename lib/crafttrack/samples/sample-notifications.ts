@@ -213,7 +213,7 @@ export async function notifySampleEvaluationRequested(input: { sampleOrderId: st
     const db = await getDb(deps.db)
     const s = await db.sampleOrder.findUnique({
       where: { id: input.sampleOrderId },
-      select: { id: true, sampleNumber: true, workflow: true, customer: { select: { name: true, email: true, passwordHash: true } } },
+      select: { id: true, sampleNumber: true, workflow: true, customer: { select: { name: true, email: true } } },
     })
     if (!s) return 'FAILED'
     return await sendLoggedSampleEmail(
