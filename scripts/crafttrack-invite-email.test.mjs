@@ -77,7 +77,7 @@ const baseInput = {
   ok('sends from TAPIS GLOBAL CraftTrack <notifications@…>', c?.body.from === EXPECTED_FROM)
   ok('never sends from the Gmail address', !JSON.stringify(c?.body).includes('gmail.com'))
   ok('sends to the customer only', Array.isArray(c?.body.to) && c.body.to.length === 1 && c.body.to[0] === 'customer@example.com')
-  ok('uses the setup subject', c?.body.subject === 'Set up your CraftTrack™ login')
+  ok('uses the setup subject', c?.body.subject === 'Set up your CraftTrack™ account')
   ok('keeps the personalised greeting (text)', c?.body.text.includes('Dear Sarah Al Maktoum,'))
   ok('keeps the personalised greeting (html)', c?.body.html.includes('Dear Sarah Al Maktoum,'))
   ok('includes the exact secure setup link (text)', c?.body.text.includes(LINK))
