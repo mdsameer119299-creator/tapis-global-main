@@ -271,7 +271,7 @@ export default function AdminSampleWorkspace({ sample }: { sample: Sample }) {
             <ul className="text-xs text-ink-s space-y-2">{sample.notifications.map((n: any) => (
               <li key={n.id} className="border-t border-ivory-k pt-2">
                 <div className="flex flex-wrap items-center gap-x-2 gap-y-1"><strong>{n.type.replaceAll('_', ' ')}</strong><span>→ {n.recipientEmail}</span><span className={n.status === 'SENT' ? 'text-green-700' : n.status === 'FAILED' ? 'text-red-600' : 'text-amber-700'}>{n.status}</span><span className="text-ink-m">{n.sentAt ? `Sent ${day(n.sentAt)}` : `Attempted ${day(n.attemptedAt)}`}</span>
-                {n.status !== 'SENT' && <button className="underline" disabled={busy} onClick={() => call(`${base}/notifications/${n.id}/retry`, 'POST', undefined, 'Retry completed. Refresh to confirm delivery status.')}>Retry</button>}</div>
+                {n.status === 'FAILED' && <button className="underline" disabled={busy} onClick={() => call(`${base}/notifications/${n.id}/retry`, 'POST', undefined, 'Retry completed. Refresh to confirm delivery status.')}>Retry</button>}</div>
                 {n.errorMessage && <p className="mt-1 text-red-600">Provider error: {n.errorMessage}</p>}
               </li>
             ))}</ul>
