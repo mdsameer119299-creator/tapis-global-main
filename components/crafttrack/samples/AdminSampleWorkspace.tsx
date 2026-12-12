@@ -262,10 +262,21 @@ export default function AdminSampleWorkspace({ sample }: { sample: Sample }) {
       <section className={card} aria-labelledby="log-h">
         <h2 id="log-h" className={h2}>Internal log</h2>
         <ul className="text-xs text-ink-s space-y-1 mb-4">{sample.events.map((e: any) => <li key={e.id}>{day(e.occurredAt)} · {e.summary} <span className="text-ink-m">({e.actor})</span></li>)}</ul>
-        {sample.notifications.length > 0 && (
-          <><h3 className="text-sm text-ink mb-1">Emails</h3>
-            <ul className="text-xs text-ink-s space-y-1">{sample.notifications.map((n: any) => <li key={n.id}>{n.type} → {n.recipientEmail} · {n.status}{n.status !== 'SENT' && <button className="ml-2 underline" disabled={busy} onClick={() => call(`${base}/notifications/${n.id}/retry`, 'POST', undefined, 'Retried.')}>Retry</button>}</li>)}</ul></>
-        )}
+        <div className="border-t border-ivory-k pt-4 mt-4">
+          <div className="flex flex-wrap items-center justify-between gap-3 mb-3">
+            <div><h3 className="text-sm text-ink font-medium">Customer email notifications</h3><p className="text-xs text-ink-m">Welcome and password setup can be sent again if the customer did not receive the message.</p></div>
+            <button className={btn2} disabled={busy} onClick={() => call(`${base}/welcome`, 'POST', undefined, 'Welcome and password setup email accepted by the email provider.')}>Send / Resend welcome email</button>
+          </div>
+          {sample.notifications.length === 0 ? <p className="text-xs text-ink-m">No email attempts recorded yet.</p> : (
+            <ul className="text-xs text-ink-s space-y-2">{sample.notifications.map((n: any) => (
+              <li key={n.id} className="border-t border-ivory-k pt-2">
+                <div className="flex flex-wrap items-center gap-x-2 gap-y-1"><strong>{n.type.replaceAll('_', ' ')}</strong><span>→ {n.recipientEmail}</span><span className={n.status === 'SENT' ? 'text-green-700' : n.status === 'FAILED' ? 'text-red-600' : 'text-amber-700'}>{n.status}</span><span className="text-ink-m">{n.sentAt ? `Sent ${day(n.sentAt)}` : `Attempted ${day(n.attemptedAt)}`}</span>
+                {n.status !== 'SENT' && <button className="underline" disabled={busy} onClick={() => call(`${base}/notifications/${n.id}/retry`, 'POST', undefined, 'Retry completed. Refresh to confirm delivery status.')}>Retry</button>}</div>
+                {n.errorMessage && <p className="mt-1 text-red-600">Provider error: {n.errorMessage}</p>}
+              </li>
+            ))}</ul>
+          )}
+        </div>
       </section>
     </div>
   )
