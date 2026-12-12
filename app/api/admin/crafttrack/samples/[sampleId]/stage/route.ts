@@ -6,8 +6,7 @@ import { advanceSampleStageSchema } from '@/lib/crafttrack/validation/sample'
 
 export const runtime = 'nodejs'
 
-/** Moves the sample forward by one stage of its own workflow. Customer email ONLY when the sample first becomes Dispatched
- * (one email per recorded dispatch); no email for any other internal stage change. */
+/** Moves the sample forward by one stage and notifies the customer. Dispatched uses one detailed email per dispatch. */
 export async function POST(request: Request, props: { params: Promise<{ sampleId: string }> }) {
   const gate = await adminGate()
   if (!gate.ok) return gate.response
