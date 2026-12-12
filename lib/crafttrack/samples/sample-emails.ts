@@ -14,14 +14,14 @@ export function formatEmailDate(date: Date): string {
   return date.toLocaleDateString('en-GB', { day: 'numeric', month: 'short', year: 'numeric', timeZone: 'UTC' })
 }
 
-const LOGIN_NOTE = 'You will be asked to sign in to your CraftTrack account first. Use the email address this message was sent to.'
+const LOGIN_NOTE = 'You will be asked to sign in to your CraftTrack™ account first. Use the email address this message was sent to.'
 const FOOTER_TEXT = `Questions? Write to us at ${SAMPLE_HELP_EMAIL}.\nTAPIS GLOBAL INTERNATIONAL PVT LTD\nwww.tapisglobalinternational.com\nCraftTrack™`
 
 function layout(heading: string, intro: string, bodyHtml: string, ctaUrl: string, ctaLabel: string, opts: { loginNote?: boolean; footer?: boolean } = {}): string {
   return `<!DOCTYPE html>
 <html><body style="margin:0;padding:0;font-family:Georgia,'Times New Roman',serif;background:#F8F4EE;">
   <div style="max-width:480px;margin:0 auto;padding:32px 20px;">
-    <div style="background:#fff;border:1px solid #E0D3BC;overflow:hidden;">
+    <div style="background:#fff;border:1px solid #E0D3BC;">
       <div style="background:#1A1310;padding:26px;text-align:center;"><div style="font-family:Georgia,serif;font-size:20px;letter-spacing:1px;color:#C09B4A;">TAPIS GLOBAL</div><div style="font-family:Georgia,serif;font-size:11px;letter-spacing:3px;color:#EDD99A;margin-top:5px;">CRAFTTRACK&trade;</div></div>
       <div style="padding:28px;">
         <p style="margin:0 0 10px;font-size:13px;color:#6B5545;">${esc(intro)}</p>

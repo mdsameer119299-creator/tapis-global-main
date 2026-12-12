@@ -77,13 +77,13 @@ const baseInput = {
   ok('sends from TAPIS GLOBAL CraftTrack <notifications@…>', c?.body.from === EXPECTED_FROM)
   ok('never sends from the Gmail address', !JSON.stringify(c?.body).includes('gmail.com'))
   ok('sends to the customer only', Array.isArray(c?.body.to) && c.body.to.length === 1 && c.body.to[0] === 'customer@example.com')
-  ok('uses the setup subject', c?.body.subject === 'Set up your CraftTrack™ login')
+  ok('uses the setup subject', c?.body.subject === 'Set up your CraftTrack™ account')
   ok('keeps the personalised greeting (text)', c?.body.text.includes('Dear Sarah Al Maktoum,'))
   ok('keeps the personalised greeting (html)', c?.body.html.includes('Dear Sarah Al Maktoum,'))
   ok('includes the exact secure setup link (text)', c?.body.text.includes(LINK))
   ok('includes the exact secure setup link (html)', c?.body.html.includes(`href="${LINK}"`))
   ok('keeps the 24-hour expiry notice', c?.body.text.includes('expires in 24 hours') && c?.body.html.includes('expires in 24 hours'))
-  ok('setup copy says "Set up your login"', c?.body.text.startsWith('Set up your login'))
+  ok('setup copy uses the CraftTrack™ account wording', c?.body.text.startsWith('Set up your CraftTrack™ account'))
 }
 
 // ── Existing-password customers get reset copy, same link ─────────────────
