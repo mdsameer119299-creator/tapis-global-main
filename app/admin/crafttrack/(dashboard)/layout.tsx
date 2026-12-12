@@ -3,6 +3,7 @@ import Link from 'next/link'
 import { redirect } from 'next/navigation'
 import { ADMIN_SESSION_COOKIE, verifyAdminSession } from '@/lib/crafttrack/session'
 import LogoutButton from '@/components/crafttrack/admin/LogoutButton'
+import { isSamplesEnabled } from '@/lib/crafttrack/samples/feature-flag'
 
 export const metadata = {
   robots: { index: false, follow: false },
@@ -35,6 +36,11 @@ export default async function CraftTrackAdminLayout({ children }: { children: Re
             <Link href="/admin/crafttrack/customers" className="text-ink-s hover:text-ink">
               Customers
             </Link>
+            {isSamplesEnabled() && (
+              <Link href="/admin/crafttrack/samples" className="text-ink-s hover:text-ink">
+                Samples
+              </Link>
+            )}
             <span className="text-ink-m text-2xs">{session.email}</span>
             <LogoutButton />
           </nav>

@@ -3,6 +3,19 @@ import {
   type SampleStageName, type SampleTypeName, type SampleWorkflowName,
 } from './constants'
 
+type Photo = { id: string; caption: string | null }
+export type CustomerItemView = {
+  id: string; name: string; typeLabel: string; description: string | null
+  quantityRequested: number; quantityDispatched: number; quantityDelivered: number; quantityRemaining: number
+  progressLabel: string; progressText: string; photos: Photo[]
+}
+export type CustomerUpdateView = { id: string; title: string; body: string; publishedAt: Date; stageLabel: string; photos: Photo[] }
+export type CustomerDispatchView = {
+  reference: string; courierName: string; trackingNumber: string; trackingUrl: string | null
+  dispatchedAt: Date; expectedDeliveryAt: Date | null; deliveredAt: Date | null; note: string | null
+  items: Array<{ name: string; quantity: number }>; documents: Photo[]
+}
+
 type ViewDb = { sampleOrder: { findMany: (args: never) => Promise<any[]>; findFirst: (args: never) => Promise<any | null> }; sampleMedia: { findFirst: (args: never) => Promise<any | null> } }
 async function getDb(db?: ViewDb): Promise<ViewDb> {
   return db ?? ((await import('@/lib/prisma')).prisma as unknown as ViewDb)
@@ -82,7 +95,7 @@ export async function getCustomerSampleView(input: { customerId: string; sampleN
   }
   const nameByItem = new Map<string, string>(s.items.map((i: any) => [i.id, i.productName]))
 
-  const items = s.items.map((i: any) => {
+  const items: CustomerItemView[] = s.items.map((i: any) => {
     const sent = sentByItem.get(i.id) ?? { dispatched: 0, delivered: 0 }
     const progress = itemProgress({ requested: i.quantityRequested, dispatched: sent.dispatched, delivered: sent.delivered })
     return {
@@ -116,8 +129,8 @@ export async function getCustomerSampleView(input: { customerId: string; sampleN
       return { key: def.key, label: def.label, description: def.description, status: (row?.status ?? 'PENDING') as 'PENDING' | 'IN_PROGRESS' | 'COMPLETE', completedAt: (row?.completedAt ?? null) as Date | null }
     }),
     items,
-    updates: s.updates.map((u: any) => ({ id: u.id as string, title: u.title as string, body: u.body as string, publishedAt: u.publishedAt as Date, stageLabel: sampleStageLabel(workflow, u.stage), photos: u.media.map((m: any) => ({ id: m.id as string, caption: (m.caption ?? null) as string | null })) })),
-    dispatches: dispatches.map((d) => ({
+    updates: (s.updates as any[]).map((u): CustomerUpdateView => ({ id: u.id as string, title: u.title as string, body: u.body as string, publishedAt: u.publishedAt as Date, stageLabel: sampleStageLabel(workflow, u.stage), photos: u.media.map((m: any): Photo => ({ id: m.id as string, caption: (m.caption ?? null) as string | null })) })),
+    dispatches: dispatches.map((d): CustomerDispatchView => ({
       reference: d.reference as string, courierName: d.courierName as string, trackingNumber: d.trackingNumber as string, trackingUrl: (d.trackingUrl ?? null) as string | null,
       dispatchedAt: d.dispatchedAt as Date, expectedDeliveryAt: (d.expectedDeliveryAt ?? null) as Date | null, deliveredAt: (d.actualDeliveryAt ?? null) as Date | null, note: (d.customerNote ?? null) as string | null,
       items: d.items.map((l: any) => ({ name: nameByItem.get(l.sampleItemId) ?? 'Sample', quantity: l.quantity as number })),
