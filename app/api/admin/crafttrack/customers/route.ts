@@ -1,3 +1,4 @@
+import { findCustomersByEmail } from '@/lib/crafttrack/customer-email'
 import { NextResponse, type NextRequest } from 'next/server'
 import { prisma } from '@/lib/prisma'
 import { requireAdminSession } from '@/lib/crafttrack/require-admin-session'
@@ -39,8 +40,8 @@ export async function POST(request: NextRequest) {
     return NextResponse.json({ ok: false, error: parsed.error.issues[0]?.message ?? 'Invalid request.' }, { status: 400 })
   }
 
-  const existing = await prisma.customer.findUnique({ where: { email: parsed.data.email } })
-  if (existing) {
+  const existing = await findCustomersByEmail(prisma as never, parsed.data.email)
+  if (existing.length > 0) {
     return NextResponse.json({ ok: false, error: 'A customer with this email already exists.' }, { status: 409 })
   }
 

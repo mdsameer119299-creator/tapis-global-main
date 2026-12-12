@@ -1,5 +1,6 @@
 import Link from 'next/link'
-import { notFound } from 'next/navigation'
+import { accessUrlWithNext } from '@/lib/crafttrack/safe-next'
+import { notFound, redirect } from 'next/navigation'
 import { requireCustomerSessionOrRedirect } from '@/lib/crafttrack/require-customer-session'
 import { requireSamplesEnabledOrNotFound } from '@/lib/crafttrack/samples/feature-flag'
 import { getCustomerSampleView } from '@/lib/crafttrack/samples/sample-view'
@@ -12,8 +13,9 @@ const fmt = (d: Date | null) => (d ? new Date(d).toLocaleDateString('en-GB', { d
 export default async function CustomerSamplePage(props: { params: Promise<{ sampleNumber: string }> }) {
   requireSamplesEnabledOrNotFound()
   const session = await requireCustomerSessionOrRedirect()
-  if (session.scope !== 'account') notFound()
   const { sampleNumber } = await props.params
+  // Order-number sessions never see samples; send them to the account login, which brings them back here.
+  if (session.scope !== 'account') redirect(accessUrlWithNext(`/crafttrack/dashboard/samples/${encodeURIComponent(sampleNumber)}`))
   const sample = await getCustomerSampleView({ customerId: session.customerId, sampleNumber })
   if (!sample) notFound()
 

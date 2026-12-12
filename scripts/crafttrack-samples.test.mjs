@@ -619,7 +619,7 @@ test('every sample page is flag-gated and customer pages require an account-scop
   for (const f of PAGE_DIRS.flatMap((d) => walk(resolve(ROOT, d))).filter((p) => p.endsWith('page.tsx'))) {
     const src = readFileSync(f, 'utf8')
     assert.match(src, /requireSamplesEnabledOrNotFound\(\)/, f)
-    if (f.includes('crafttrack/dashboard/samples')) assert.match(src, /session\.scope !== 'account'\) notFound\(\)/, f)
+    if (f.includes('crafttrack/dashboard/samples')) assert.match(src, /session\.scope !== 'account'\) redirect\(accessUrlWithNext\(/, `${f}: an order-number session is sent to the account login (with the way back), never shown samples`)
   }
 })
 

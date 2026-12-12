@@ -1,5 +1,6 @@
 import Link from 'next/link'
-import { notFound } from 'next/navigation'
+import { accessUrlWithNext } from '@/lib/crafttrack/safe-next'
+import { redirect } from 'next/navigation'
 import { requireCustomerSessionOrRedirect } from '@/lib/crafttrack/require-customer-session'
 import { requireSamplesEnabledOrNotFound } from '@/lib/crafttrack/samples/feature-flag'
 import { listCustomerSamples } from '@/lib/crafttrack/samples/sample-view'
@@ -10,7 +11,7 @@ export default async function CustomerSamplesPage() {
   requireSamplesEnabledOrNotFound()
   const session = await requireCustomerSessionOrRedirect()
   // Order-lookup sessions are scoped to one bulk order: samples need a full (password) login.
-  if (session.scope !== 'account') notFound()
+  if (session.scope !== 'account') redirect(accessUrlWithNext('/crafttrack/dashboard/samples'))
   const samples = await listCustomerSamples(session.customerId)
   return (
     <div className="px-6 py-14">

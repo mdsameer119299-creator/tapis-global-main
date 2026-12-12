@@ -1,3 +1,4 @@
+import { safeCustomerNext } from '@/lib/crafttrack/safe-next'
 import { NextResponse, type NextRequest } from 'next/server'
 import {
   ADMIN_SESSION_COOKIE,
@@ -20,6 +21,10 @@ export async function middleware(request: NextRequest) {
     if (!session) {
       const url = request.nextUrl.clone()
       url.pathname = '/crafttrack/access'
+      // Remember where the customer was going (e.g. the sample in an email link) so login can return there.
+      url.search = ''
+      const next = safeCustomerNext(pathname)
+      if (next) url.searchParams.set('next', next)
       return NextResponse.redirect(url)
     }
     return NextResponse.next()

@@ -1,3 +1,4 @@
+import { resolveCustomerByEmail } from '../customer-email'
 import { initialSampleStage, MAX_SAMPLE_ITEMS, stagesFor, sampleStageLabel, type SampleTypeName, type SampleWorkflowName } from './constants'
 import { allocateSampleNumber } from './sample-number'
 import { getSampleDb, type Deps } from './sample-types'
@@ -35,7 +36,7 @@ export async function createSampleOrder(input: CreateSampleInput, deps: Deps = {
       customerId = input.customer.customerId
     } else {
       // Same upsert-by-email behaviour as bulk order creation; an existing customer row is never modified.
-      const c = await tx.customer.upsert({ where: { email: input.customer.email }, update: {}, create: { name: input.customer.name, email: input.customer.email } })
+      const c = await resolveCustomerByEmail(tx as never, { name: input.customer.name, email: input.customer.email })
       customerId = c.id
     }
     const customer = await tx.customer.findUniqueOrThrow({ where: { id: customerId }, select: { id: true, name: true, email: true } })

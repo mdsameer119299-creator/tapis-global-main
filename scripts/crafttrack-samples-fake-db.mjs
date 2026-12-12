@@ -8,9 +8,10 @@ let seq = 1
 const nid = () => `id-${seq++}`
 const clone = (v) => structuredClone(v)
 
+let customerSeq = 0
 // model delegate -> [table, unique keys, defaults]
 const MODELS = {
-  customer: ['customers', [['email']], () => ({ passwordHash: null })],
+  customer: ['customers', [['email']], () => ({ passwordHash: null, createdAt: new Date(Date.UTC(2026, 0, 1) + (customerSeq += 1) * 1000) })],
   sampleOrder: ['orders', [['sampleNumber']], () => ({ closedAt: null, outcome: null, evaluationRequestedAt: null, evaluationRequestedBy: null, lastDispatchNumber: 0, customerReference: null, notes: null, updatedAt: new Date() })],
   sampleItem: ['items', [], () => ({ quantityDispatched: 0, category: null, specifications: null, customTypeLabel: null, createdAt: new Date() })],
   sampleStage: ['stages', [['sampleOrderId', 'stage']], () => ({ startedAt: null, completedAt: null })],
@@ -79,6 +80,7 @@ export function makeFakeDb() {
         if ('not' in v) return v.not === null ? row[k] != null : row[k] !== v.not
         if ('in' in v) return v.in.includes(row[k])
         if ('lt' in v) return row[k] < v.lt
+        if ('equals' in v) return v.mode === 'insensitive' ? String(row[k]).toLowerCase() === String(v.equals).toLowerCase() : row[k] === v.equals
         return true
       }
       return row[k] === v
