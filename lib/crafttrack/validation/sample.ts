@@ -1,80 +1,69 @@
 import { z } from 'zod'
 import { customerRefSchema } from './customer'
-import { SAMPLE_DECISIONS, SAMPLE_STAGE_KEYS } from '../samples/constants'
+import { MAX_SAMPLE_ITEMS, SAMPLE_TYPES, SAMPLE_WORKFLOWS } from '../samples/constants'
 
 const optionalText = (max: number) => z.string().trim().max(max).nullable().optional()
+const optionalDate = z.preprocess((v) => (v === '' || v == null ? null : new Date(String(v))), z.date().nullable())
+const requiredDate = z.preprocess((v) => (v === '' || v == null ? undefined : new Date(String(v))), z.date({ message: 'A valid date is required' }))
+const httpsUrl = z.string().trim().max(500).url().refine((u) => u.startsWith('https://'), 'The tracking link must start with https://')
 
-export const sampleSpecFieldsSchema = z.object({
-  productName: z.string().trim().min(1, 'Product name is required').max(200),
-  productSlug: z.string().trim().min(1).max(100).nullable().optional(),
+export const sampleItemSchema = z.object({
+  sampleType: z.enum(SAMPLE_TYPES),
+  customTypeLabel: optionalText(80),
+  productName: z.string().trim().min(1, 'Give the sample a name').max(200),
   category: optionalText(120),
-  size: optionalText(80),
-  quantity: z.number().int().min(1).max(10000).default(1),
-  material: optionalText(120),
-  colour: optionalText(120),
-  designReference: optionalText(200),
-  specificationNotes: optionalText(2000),
-})
+  specifications: optionalText(1000),
+  quantityRequested: z.number().int().min(1).max(10000),
+}).refine((i) => i.sampleType !== 'CUSTOM' || Boolean(i.customTypeLabel?.trim()), { message: 'Describe the custom sample type', path: ['customTypeLabel'] })
 
 export const createSampleSchema = z.object({
+  workflow: z.enum(SAMPLE_WORKFLOWS),
   customer: customerRefSchema,
-  ...sampleSpecFieldsSchema.shape,
-})
+  customerReference: optionalText(200),
+  notes: optionalText(2000),
+  items: z.array(sampleItemSchema).min(1).max(MAX_SAMPLE_ITEMS),
+}).strict()
 
-export const updateSampleSchema = sampleSpecFieldsSchema.partial().extend({
+export const updateSampleItemSchema = z.object({
   productName: z.string().trim().min(1).max(200).optional(),
-})
+  specifications: optionalText(1000),
+  quantityRequested: z.number().int().min(1).max(10000).optional(),
+}).strict()
 
 export const advanceSampleStageSchema = z.object({
-  toStage: z.enum(SAMPLE_STAGE_KEYS),
-})
+  toStage: z.enum(['ORDER_RECEIVED', 'PREPARATION', 'QUALITY_CHECK', 'READY_FOR_DISPATCH', 'DISPATCHED', 'CLIENT_EVALUATION', 'SAMPLES_BEING_SENT', 'READY_TO_DISPATCH']),
+}).strict()
 
-export const qualityCheckSchema = z
-  .object({
-    result: z.enum(['PASS', 'FAIL']),
-    dimensionsOk: z.boolean(),
-    colourOk: z.boolean(),
-    finishOk: z.boolean(),
-    packagingOk: z.boolean(),
-    notes: z.string().trim().max(2000).nullable().optional(),
-  })
-  .refine((v) => v.result !== 'PASS' || (v.dimensionsOk && v.colourOk && v.finishOk && v.packagingOk), {
-    message: 'A PASS result requires every individual check to pass.',
-    path: ['result'],
-  })
-
-const httpsUrl = z
-  .string()
-  .trim()
-  .max(500)
-  .url()
-  .refine((u) => u.startsWith('https://'), { message: 'Tracking link must start with https://' })
-
-export const dispatchSchema = z.object({
-  courierName: z.string().trim().min(1, 'Courier name is required').max(120),
-  trackingNumber: z.string().trim().min(1, 'Tracking number is required').max(120),
-  trackingUrl: httpsUrl.nullable().optional(),
-  dispatchedAt: z.coerce.date(),
-  estimatedDelivery: z.coerce.date().nullable().optional(),
-  customerNote: z.string().trim().max(1000).nullable().optional(),
-})
+/** A basic Pass / Fail. No checklist. */
+export const qualityCheckSchema = z.object({
+  result: z.enum(['PASS', 'FAIL']),
+  notes: optionalText(2000),
+}).strict()
 
 export const createSampleUpdateSchema = z.object({
-  title: z.string().trim().min(1, 'Title is required').max(200),
-  body: z.string().trim().min(1, 'Message is required').max(4000),
-  stage: z.enum(SAMPLE_STAGE_KEYS).optional(),
-  occurredAt: z.coerce.date().optional(),
-})
+  title: z.string().trim().min(1).max(200),
+  body: z.string().trim().min(1).max(4000),
+}).strict()
 
-export const editSampleUpdateSchema = createSampleUpdateSchema.partial()
+export const dispatchSchema = z.object({
+  courierName: z.string().trim().min(1, 'Courier company is required').max(120),
+  trackingNumber: z.string().trim().min(1, 'AWB / tracking number is required').max(120),
+  trackingUrl: z.preprocess((v) => (v === '' ? null : v), httpsUrl.nullable().optional()),
+  dispatchedAt: requiredDate,
+  expectedDeliveryAt: optionalDate.optional(),
+  customerNote: optionalText(1000),
+  lines: z.array(z.object({ sampleItemId: z.string().min(1), quantity: z.number().int().min(1).max(10000) })).min(1).max(MAX_SAMPLE_ITEMS),
+}).strict()
 
-/** The customer's final evaluation. `.strict()`: any field other than these
- * three is rejected, and `decision` accepts only APPROVED / NOT_APPROVED —
- * there is no revision / re-work option. Rating and feedback are optional. */
-export const sampleEvaluationSchema = z
-  .object({
-    decision: z.enum(SAMPLE_DECISIONS),
-    rating: z.number().int().min(1).max(5).nullable().optional(),
-    feedback: z.string().trim().max(2000).nullable().optional(),
-  })
-  .strict()
+export const updateDispatchSchema = dispatchSchema.omit({ lines: true, dispatchedAt: true })
+
+export const markDeliveredSchema = z.object({ actualDeliveryAt: requiredDate }).strict()
+
+export const publishMediaSchema = z.object({ published: z.boolean() }).strict()
+
+/** The customer's decision. `.strict()`: unknown fields (e.g. anything revision-like) are rejected. */
+export const sampleEvaluationSchema = z.object({
+  decision: z.enum(['APPROVED', 'NOT_APPROVED']),
+  rating: z.number().int().min(1).max(5).nullable().optional(),
+  feedback: z.string().trim().max(2000).nullable().optional(),
+}).strict()

@@ -1,97 +1,94 @@
-import type { Prisma } from '@prisma/client'
-import { SAMPLE_DECISIONS, type SampleDecision } from './constants'
+import { evaluationReadiness, SAMPLE_DECISIONS, sampleStageLabel, type SampleDecision, type SampleWorkflowName } from './constants'
+import { failure, getSampleDb, type Deps, type Failure } from './sample-types'
 
-type TxClient = Prisma.TransactionClient
-type SampleDb = { $transaction: <T>(fn: (tx: TxClient) => Promise<T>) => Promise<T> }
+export type EnableEvaluationResult = { ok: true } | (Failure<'NOT_FOUND' | 'CLOSED' | 'ALREADY_ENABLED' | 'WRONG_STAGE' | 'NOT_READY' | 'CONFLICT'> & { reasons?: string[] })
 
-export type EvaluationFailure = 'NOT_FOUND' | 'NOT_OPEN' | 'ALREADY_SUBMITTED' | 'INVALID'
-export type EvaluationResult =
-  | { ok: true; decision: SampleDecision; sampleOrderId: string; sampleNumber: string }
-  | { ok: false; code: EvaluationFailure; message: string }
+/** Admin enables Client Evaluation (six-stage) / Client Review (Ready Sample Dispatch).
+ * Allowed ONLY when (a) the sample is Dispatched, (b) every requested quantity of every item has been
+ * dispatched, and (c) every related dispatch is marked delivered. Compare-and-set: two concurrent
+ * requests cannot both succeed. In the six-stage workflow this also moves the sample to Client Evaluation. */
+export async function enableSampleEvaluation(input: { sampleOrderId: string; actor: string }, deps: Deps = {}): Promise<EnableEvaluationResult> {
+  const db = await getSampleDb(deps.db)
+  const now = (deps.now ?? (() => new Date()))()
+  return db.$transaction(async (tx): Promise<EnableEvaluationResult> => {
+    const sample = await tx.sampleOrder.findUnique({ where: { id: input.sampleOrderId }, select: { id: true, workflow: true, currentStage: true, closedAt: true, evaluationRequestedAt: true } })
+    if (!sample) return failure('NOT_FOUND', 'Sample order not found.')
+    if (sample.closedAt) return failure('CLOSED', 'This sample is closed.')
+    if (sample.evaluationRequestedAt) return failure('ALREADY_ENABLED', 'Evaluation is already enabled for this sample.')
+    if (sample.currentStage !== 'DISPATCHED') return failure('WRONG_STAGE', 'The sample must be at the Dispatched stage first.')
 
-const fail = (code: EvaluationFailure, message: string): EvaluationResult => ({ ok: false, code, message })
+    const items = await tx.sampleItem.findMany({ where: { sampleOrderId: sample.id }, select: { quantityRequested: true, quantityDispatched: true } })
+    const dispatches = await tx.sampleDispatch.findMany({ where: { sampleOrderId: sample.id }, select: { actualDeliveryAt: true } })
+    const readiness = evaluationReadiness(items, dispatches)
+    if (!readiness.ready) return { ...failure('NOT_READY', readiness.reasons.join(' ')), reasons: readiness.reasons }
 
-class Abort extends Error {
-  constructor(readonly result: EvaluationResult) {
-    super(result.ok ? 'abort' : result.message)
-  }
+    const workflow = sample.workflow as SampleWorkflowName
+    const sixStage = workflow === 'CUSTOMER_REQUEST'
+    const moved = await tx.sampleOrder.updateMany({
+      where: { id: sample.id, currentStage: 'DISPATCHED', closedAt: null, evaluationRequestedAt: null },
+      data: { evaluationRequestedAt: now, evaluationRequestedBy: input.actor, ...(sixStage ? { currentStage: 'CLIENT_EVALUATION' as const } : {}) },
+    })
+    if (moved.count !== 1) return failure('CONFLICT', 'This sample was changed by someone else. Refresh and try again.')
+    if (sixStage) {
+      await tx.sampleStage.updateMany({ where: { sampleOrderId: sample.id, stage: 'DISPATCHED' }, data: { status: 'COMPLETE', completedAt: now } })
+      await tx.sampleStage.updateMany({ where: { sampleOrderId: sample.id, stage: 'CLIENT_EVALUATION' }, data: { status: 'IN_PROGRESS', startedAt: now } })
+    }
+    await tx.sampleEvent.create({
+      data: { sampleOrderId: sample.id, type: 'EVALUATION_REQUESTED', summary: `${sixStage ? 'Client evaluation' : 'Client review'} enabled`, fromStage: sixStage ? 'DISPATCHED' : null, toStage: sixStage ? 'CLIENT_EVALUATION' : null, actor: input.actor, occurredAt: now },
+    })
+    return { ok: true }
+  })
 }
 
-/** The customer's one and only final evaluation. Ownership is part of the
- * lookup (the sample is found by id AND customerId), so another customer's
- * sample is indistinguishable from a missing one. Allowed only while the sample
- * is at Client Evaluation and open. The decision is APPROVED or NOT_APPROVED —
- * anything else (including any "revision" value) is rejected. Either decision
- * closes the sample; an approval never creates a bulk order. Everything happens
- * in one transaction, and the unique index on the evaluation's sampleOrderId is
- * a second line of defence against double submission. */
+export type EvaluationFailureCode = 'NOT_FOUND' | 'NOT_OPEN' | 'ALREADY_SUBMITTED' | 'INVALID'
+export type EvaluationResult = { ok: true; decision: SampleDecision; rating: number | null } | Failure<EvaluationFailureCode>
+
+/** Customer submits the final evaluation / review, once.
+ *  - ownership is part of the lookup (`id` AND `customerId`), so another customer's sample is simply NOT_FOUND;
+ *  - only after the admin enabled evaluation and only while the sample is open;
+ *  - decision is mandatory and exactly APPROVED or NOT_APPROVED (anything else, including "revision", is INVALID);
+ *  - rating is optional 1-5, feedback optional (max 2000);
+ *  - the evaluation row (UNIQUE per sample) and the closing compare-and-set commit together: a second or simultaneous
+ *    submission cannot create a second evaluation. */
 export async function submitSampleEvaluation(
-  input: { sampleOrderId: string; customerId: string; customerEmail: string; decision: string; rating?: number | null; feedback?: string | null },
-  deps: { db?: SampleDb; now?: () => Date } = {},
+  input: { sampleOrderId: string; customerId: string; decision: unknown; rating?: unknown; feedback?: unknown },
+  deps: Deps = {},
 ): Promise<EvaluationResult> {
-  const db = deps.db ?? ((await import('@/lib/prisma')).prisma as unknown as SampleDb)
-  const now = (deps.now ?? (() => new Date()))()
-
-  if (!(SAMPLE_DECISIONS as readonly string[]).includes(input.decision)) {
-    return fail('INVALID', 'Choose Approved or Not approved.')
-  }
-  if (input.rating != null && (!Number.isInteger(input.rating) || input.rating < 1 || input.rating > 5)) {
-    return fail('INVALID', 'The rating must be between 1 and 5 stars.')
-  }
-  const feedback = input.feedback?.trim() ? input.feedback.trim() : null
-  if (feedback && feedback.length > 2000) return fail('INVALID', 'Feedback must be 2000 characters or fewer.')
+  if (typeof input.decision !== 'string' || !(SAMPLE_DECISIONS as readonly string[]).includes(input.decision)) return failure('INVALID', 'Choose Approved or Not approved.')
   const decision = input.decision as SampleDecision
+  let rating: number | null = null
+  if (input.rating !== undefined && input.rating !== null && input.rating !== '') {
+    if (typeof input.rating !== 'number' || !Number.isInteger(input.rating) || input.rating < 1 || input.rating > 5) return failure('INVALID', 'The rating must be a whole number from 1 to 5.')
+    rating = input.rating
+  }
+  let feedback: string | null = null
+  if (input.feedback !== undefined && input.feedback !== null) {
+    if (typeof input.feedback !== 'string') return failure('INVALID', 'Feedback must be text.')
+    const trimmed = input.feedback.trim()
+    if (trimmed.length > 2000) return failure('INVALID', 'Feedback can be at most 2000 characters.')
+    feedback = trimmed || null
+  }
 
+  const db = await getSampleDb(deps.db)
+  const now = (deps.now ?? (() => new Date()))()
   try {
     return await db.$transaction(async (tx): Promise<EvaluationResult> => {
-      const sample = await tx.sampleOrder.findFirst({
-        where: { id: input.sampleOrderId, customerId: input.customerId },
-        select: { id: true, sampleNumber: true, currentStage: true, closedAt: true },
-      })
-      if (!sample) return fail('NOT_FOUND', 'Sample not found.')
-      if (sample.closedAt) return fail('ALREADY_SUBMITTED', 'An evaluation has already been submitted for this sample.')
-      if (sample.currentStage !== 'CLIENT_EVALUATION') return fail('NOT_OPEN', 'This sample is not ready for evaluation yet.')
+      const sample = await tx.sampleOrder.findFirst({ where: { id: input.sampleOrderId, customerId: input.customerId }, select: { id: true, workflow: true, currentStage: true, closedAt: true, evaluationRequestedAt: true } })
+      if (!sample) return failure('NOT_FOUND', 'Sample not found.')
+      if (sample.closedAt) return failure('ALREADY_SUBMITTED', 'You have already submitted your decision for this sample.')
+      if (!sample.evaluationRequestedAt) return failure('NOT_OPEN', 'This sample is not ready for evaluation yet.')
 
-      await tx.sampleEvaluation.create({
-        data: {
-          sampleOrderId: sample.id,
-          decision,
-          rating: input.rating ?? null,
-          feedback,
-          submittedByCustomerId: input.customerId,
-          submittedAt: now,
-        },
-      })
-
-      const closed = await tx.sampleOrder.updateMany({
-        where: { id: sample.id, closedAt: null, currentStage: 'CLIENT_EVALUATION' },
-        data: { closedAt: now, outcome: decision },
-      })
-      if (closed.count !== 1) throw new Abort(fail('ALREADY_SUBMITTED', 'An evaluation has already been submitted for this sample.'))
-
-      await tx.sampleStage.updateMany({
-        where: { sampleOrderId: sample.id, stage: 'CLIENT_EVALUATION' },
-        data: { status: 'COMPLETE', completedAt: now },
-      })
-      await tx.sampleEvent.create({
-        data: {
-          sampleOrderId: sample.id,
-          type: 'EVALUATION_SUBMITTED',
-          summary: decision === 'APPROVED' ? 'Customer approved the sample' : 'Customer did not approve the sample',
-          fromStage: 'CLIENT_EVALUATION',
-          visibleToCustomer: true,
-          actor: input.customerEmail,
-          occurredAt: now,
-        },
-      })
-      return { ok: true, decision, sampleOrderId: sample.id, sampleNumber: sample.sampleNumber }
+      await tx.sampleEvaluation.create({ data: { sampleOrderId: sample.id, decision, rating, feedback, submittedByCustomerId: input.customerId, submittedAt: now } })
+      const closed = await tx.sampleOrder.updateMany({ where: { id: sample.id, closedAt: null, evaluationRequestedAt: { not: null } }, data: { closedAt: now, outcome: decision } })
+      if (closed.count !== 1) return failure('ALREADY_SUBMITTED', 'You have already submitted your decision for this sample.')
+      const workflow = sample.workflow as SampleWorkflowName
+      const lastStage = workflow === 'CUSTOMER_REQUEST' ? 'CLIENT_EVALUATION' : 'DISPATCHED'
+      await tx.sampleStage.updateMany({ where: { sampleOrderId: sample.id, stage: lastStage }, data: { status: 'COMPLETE', completedAt: now } })
+      await tx.sampleEvent.create({ data: { sampleOrderId: sample.id, type: 'EVALUATION_SUBMITTED', summary: `Customer decision: ${decision === 'APPROVED' ? 'Approved' : 'Not approved'} (${sampleStageLabel(workflow, lastStage)})`, actor: `customer:${input.customerId}`, occurredAt: now } })
+      return { ok: true, decision, rating }
     })
-  } catch (err) {
-    if (err instanceof Abort) return err.result
-    // Unique violation on sampleOrderId: a concurrent submission won.
-    if (typeof err === 'object' && err !== null && (err as { code?: string }).code === 'P2002') {
-      return fail('ALREADY_SUBMITTED', 'An evaluation has already been submitted for this sample.')
-    }
-    throw err
+  } catch (error) {
+    if ((error as { code?: string })?.code === 'P2002') return failure('ALREADY_SUBMITTED', 'You have already submitted your decision for this sample.')
+    throw error
   }
 }

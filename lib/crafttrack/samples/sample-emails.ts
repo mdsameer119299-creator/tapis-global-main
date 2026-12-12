@@ -1,6 +1,6 @@
 import { getCraftTrackBaseUrl } from '../base-url'
 import { sendCraftTrackEmail } from '../resend-email'
-import { SAMPLE_DECISION_LABELS, SAMPLE_STAGE_LABELS, type SampleDecision, type SampleStageName } from './constants'
+import { SAMPLE_DECISION_LABELS, type SampleDecision } from './constants'
 
 function esc(value: string): string {
   return value.replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/>/g, '&gt;').replace(/"/g, '&quot;')
@@ -30,7 +30,7 @@ export const customerSampleUrl = (sampleNumber: string) =>
 export const adminSampleUrl = (sampleId: string) => `${getCraftTrackBaseUrl()}/admin/crafttrack/samples/${encodeURIComponent(sampleId)}`
 
 export const sampleUpdateSubject = (sampleNumber: string, title: string) => `Sample update — ${sampleNumber}: ${title}`
-export const sampleDispatchedSubject = (sampleNumber: string) => `Your sample ${sampleNumber} has been dispatched`
+export const sampleDispatchedSubject = (dispatchReference: string) => `Your samples have been dispatched — ${dispatchReference}`
 export const sampleEvaluationRequestSubject = (sampleNumber: string) => `Please review your sample — ${sampleNumber}`
 export const sampleEvaluationAdminSubject = (sampleNumber: string) => `Sample evaluation received — ${sampleNumber}`
 
@@ -38,8 +38,7 @@ export async function sendSampleUpdateEmail(input: {
   customerName: string
   customerEmail: string
   sampleNumber: string
-  productName: string
-  stage: SampleStageName
+  stageLabel: string
   title: string
   body: string
   photoCount: number
@@ -49,10 +48,10 @@ export async function sendSampleUpdateEmail(input: {
   await sendCraftTrackEmail({
     to: input.customerEmail,
     subject: sampleUpdateSubject(input.sampleNumber, input.title),
-    text: `${input.sampleNumber} — ${input.productName}\n${SAMPLE_STAGE_LABELS[input.stage]}\n\n${input.title}\n${input.body}${photos}\n\nView your sample: ${url}`,
+    text: `${input.sampleNumber}\n${input.stageLabel}\n\n${input.title}\n${input.body}${photos}\n\nView your sample: ${url}`,
     html: layout(
       input.title,
-      `Sample ${input.sampleNumber} · ${SAMPLE_STAGE_LABELS[input.stage]}`,
+      `Sample ${input.sampleNumber} · ${input.stageLabel}`,
       p(`Dear ${input.customerName},`) + p(input.body) + (input.photoCount > 0 ? p(`${input.photoCount} new photo${input.photoCount === 1 ? '' : 's'} added to your sample.`) : ''),
       url,
       'View your sample',
@@ -64,22 +63,25 @@ export async function sendSampleDispatchedEmail(input: {
   customerName: string
   customerEmail: string
   sampleNumber: string
-  productName: string
+  dispatchReference: string
   courierName: string
   trackingNumber: string
   trackingUrl?: string | null
-  estimatedDelivery?: Date | null
+  expectedDeliveryAt?: Date | null
+  items: Array<{ name: string; quantity: number }>
 }): Promise<void> {
   const url = customerSampleUrl(input.sampleNumber)
-  const eta = input.estimatedDelivery ? `Estimated delivery: ${input.estimatedDelivery.toISOString().slice(0, 10)}` : ''
+  const eta = input.expectedDeliveryAt ? `Expected delivery: ${input.expectedDeliveryAt.toISOString().slice(0, 10)}` : ''
+  const lines = input.items.map((i) => `${i.quantity} × ${i.name}`).join('\n')
   await sendCraftTrackEmail({
     to: input.customerEmail,
-    subject: sampleDispatchedSubject(input.sampleNumber),
-    text: `${input.sampleNumber} — ${input.productName}\n\nDear ${input.customerName}, your sample has been dispatched.\nCourier: ${input.courierName}\nTracking number: ${input.trackingNumber}${input.trackingUrl ? `\nTrack: ${input.trackingUrl}` : ''}${eta ? `\n${eta}` : ''}\n\nView your sample: ${url}`,
+    subject: sampleDispatchedSubject(input.dispatchReference),
+    text: `${input.dispatchReference}\n\nDear ${input.customerName}, part of your sample order ${input.sampleNumber} has been dispatched.\n${lines}\n\nCourier: ${input.courierName}\nTracking number: ${input.trackingNumber}${input.trackingUrl ? `\nTrack: ${input.trackingUrl}` : ''}${eta ? `\n${eta}` : ''}\n\nView your sample: ${url}`,
     html: layout(
-      'Your sample is on its way',
-      `Sample ${input.sampleNumber}`,
-      p(`Dear ${input.customerName}, your sample has been dispatched.`) +
+      'Your samples are on their way',
+      `Dispatch ${input.dispatchReference}`,
+      p(`Dear ${input.customerName}, part of your sample order ${input.sampleNumber} has been dispatched.`) +
+        p(input.items.map((i) => `${i.quantity} × ${i.name}`).join(', ')) +
         p(`Courier: ${input.courierName}`) +
         p(`Tracking number: ${input.trackingNumber}`) +
         (eta ? p(eta) : ''),
@@ -93,19 +95,19 @@ export async function sendSampleEvaluationRequestEmail(input: {
   customerName: string
   customerEmail: string
   sampleNumber: string
-  productName: string
+  reviewTitle: string
 }): Promise<void> {
   const url = customerSampleUrl(input.sampleNumber)
   await sendCraftTrackEmail({
     to: input.customerEmail,
     subject: sampleEvaluationRequestSubject(input.sampleNumber),
-    text: `${input.sampleNumber} — ${input.productName}\n\nDear ${input.customerName}, your sample is ready for your evaluation. Please review it and tell us whether you approve.\n\nShare your evaluation: ${url}`,
+    text: `${input.sampleNumber}\n\nDear ${input.customerName}, your samples have been delivered. Please review them and tell us whether you approve.\n\nShare your ${input.reviewTitle.toLowerCase()}: ${url}`,
     html: layout(
       'Please review your sample',
       `Sample ${input.sampleNumber}`,
-      p(`Dear ${input.customerName}, your sample is ready for your evaluation.`) + p('Please review it and let us know whether you approve.'),
+      p(`Dear ${input.customerName}, your samples have been delivered.`) + p('Please review it and let us know whether you approve.'),
       url,
-      'Share your evaluation',
+      `Share your ${input.reviewTitle.toLowerCase()}`,
     ),
   })
 }
@@ -114,7 +116,6 @@ export async function sendSampleEvaluationAdminEmail(input: {
   adminEmail: string
   sampleId: string
   sampleNumber: string
-  productName: string
   customerName: string
   decision: SampleDecision
   rating?: number | null
@@ -125,11 +126,11 @@ export async function sendSampleEvaluationAdminEmail(input: {
   await sendCraftTrackEmail({
     to: input.adminEmail,
     subject: sampleEvaluationAdminSubject(input.sampleNumber),
-    text: `${input.customerName} evaluated sample ${input.sampleNumber} (${input.productName}): ${label}${stars}.\n\nReview it: ${url}`,
+    text: `${input.customerName} evaluated sample ${input.sampleNumber}: ${label}${stars}.\n\nReview it: ${url}`,
     html: layout(
       'Sample evaluation received',
       `Sample ${input.sampleNumber}`,
-      p(`${input.customerName} evaluated ${input.productName}: ${label}${stars}.`),
+      p(`${input.customerName} evaluated sample ${input.sampleNumber}: ${label}${stars}.`),
       url,
       'Review in CraftTrack Admin',
     ),

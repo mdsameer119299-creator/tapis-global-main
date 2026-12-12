@@ -1,6 +1,6 @@
 import type { PrismaClient } from '@prisma/client'
 import { PENDING_LEASE_MS } from '../notification-lease'
-import type { SampleStageName, SampleDecision } from './constants'
+import { reviewTitle, sampleStageLabel, type SampleDecision, type SampleStageName, type SampleWorkflowName } from './constants'
 import {
   sampleDispatchedSubject,
   sampleEvaluationAdminSubject,
@@ -13,7 +13,7 @@ import {
 } from './sample-emails'
 
 type NotificationDb = Pick<PrismaClient, 'sampleNotification'>
-type FullDb = Pick<PrismaClient, 'sampleNotification' | 'sampleOrder' | 'sampleUpdate' | 'adminUser'>
+type FullDb = Pick<PrismaClient, 'sampleNotification' | 'sampleOrder' | 'sampleUpdate' | 'sampleDispatch' | 'adminUser'>
 export type DeliveryState = 'SENT' | 'FAILED' | 'SKIPPED'
 
 type LoggedInput = {
@@ -104,7 +104,7 @@ export async function notifySampleUpdatePublished(input: { sampleOrderId: string
       select: {
         title: true, body: true, stage: true,
         media: { where: { isPublished: true }, select: { id: true } },
-        sampleOrder: { select: { id: true, sampleNumber: true, productName: true, customer: { select: { name: true, email: true } } } },
+        sampleOrder: { select: { id: true, sampleNumber: true, workflow: true, customer: { select: { name: true, email: true } } } },
       },
     })
     if (!update) return 'FAILED'
@@ -119,8 +119,8 @@ export async function notifySampleUpdatePublished(input: { sampleOrderId: string
         subject: sampleUpdateSubject(s.sampleNumber, update.title),
         send: () =>
           sendSampleUpdateEmail({
-            customerName: s.customer.name, customerEmail: s.customer.email, sampleNumber: s.sampleNumber, productName: s.productName,
-            stage: update.stage as SampleStageName, title: update.title, body: update.body, photoCount: update.media.length,
+            customerName: s.customer.name, customerEmail: s.customer.email, sampleNumber: s.sampleNumber,
+            stageLabel: sampleStageLabel(s.workflow as SampleWorkflowName, update.stage as SampleStageName), title: update.title, body: update.body, photoCount: update.media.length,
           }),
       },
       { db },
@@ -131,28 +131,31 @@ export async function notifySampleUpdatePublished(input: { sampleOrderId: string
   }
 }
 
-/** Customer email when the sample becomes Dispatched. */
-export async function notifySampleDispatched(input: { sampleOrderId: string }, deps: { db?: FullDb } = {}): Promise<DeliveryState> {
+/** Customer email for ONE dispatch, once the dispatch is customer-visible (sample at Dispatched). One email per
+ * dispatch: the idempotency key is per dispatch, so later dispatches (D02, D03...) each notify exactly once. */
+export async function notifySampleDispatched(input: { sampleOrderId: string; dispatchId: string }, deps: { db?: FullDb } = {}): Promise<DeliveryState> {
   try {
     const db = await getDb(deps.db)
-    const s = await db.sampleOrder.findUnique({
-      where: { id: input.sampleOrderId },
+    const d = await db.sampleDispatch.findFirst({
+      where: { id: input.dispatchId, sampleOrderId: input.sampleOrderId },
       select: {
-        id: true, sampleNumber: true, productName: true,
-        customer: { select: { name: true, email: true } },
-        dispatch: { select: { courierName: true, trackingNumber: true, trackingUrl: true, estimatedDelivery: true } },
+        id: true, reference: true, courierName: true, trackingNumber: true, trackingUrl: true, expectedDeliveryAt: true,
+        items: { select: { quantity: true, sampleItem: { select: { productName: true } } } },
+        sampleOrder: { select: { id: true, sampleNumber: true, currentStage: true, customer: { select: { name: true, email: true } } } },
       },
     })
-    if (!s || !s.dispatch) return 'FAILED'
-    const d = s.dispatch
+    if (!d) return 'FAILED'
+    const s = d.sampleOrder
+    if (s.currentStage !== 'DISPATCHED' && s.currentStage !== 'CLIENT_EVALUATION') return 'SKIPPED' // not customer-visible yet
     return await sendLoggedSampleEmail(
       {
         sampleOrderId: s.id, type: 'DISPATCHED', recipientEmail: s.customer.email,
-        idempotencyKey: `sample-dispatched:${s.id}`, subject: sampleDispatchedSubject(s.sampleNumber),
+        idempotencyKey: `sample-dispatched:${d.id}`, subject: sampleDispatchedSubject(d.reference),
         send: () =>
           sendSampleDispatchedEmail({
-            customerName: s.customer.name, customerEmail: s.customer.email, sampleNumber: s.sampleNumber, productName: s.productName,
-            courierName: d.courierName, trackingNumber: d.trackingNumber, trackingUrl: d.trackingUrl, estimatedDelivery: d.estimatedDelivery,
+            customerName: s.customer.name, customerEmail: s.customer.email, sampleNumber: s.sampleNumber, dispatchReference: d.reference,
+            courierName: d.courierName, trackingNumber: d.trackingNumber, trackingUrl: d.trackingUrl, expectedDeliveryAt: d.expectedDeliveryAt,
+            items: d.items.map((l) => ({ name: l.sampleItem.productName, quantity: l.quantity })),
           }),
       },
       { db },
@@ -163,20 +166,29 @@ export async function notifySampleDispatched(input: { sampleOrderId: string }, d
   }
 }
 
-/** Customer email when the sample reaches Client Evaluation. */
+/** When the sample first becomes Dispatched, every dispatch recorded so far becomes visible: notify each once. */
+export async function notifyAllSampleDispatches(input: { sampleOrderId: string }, deps: { db?: FullDb } = {}): Promise<DeliveryState[]> {
+  const db = await getDb(deps.db)
+  const rows = await db.sampleDispatch.findMany({ where: { sampleOrderId: input.sampleOrderId }, select: { id: true }, orderBy: { dispatchNumber: 'asc' } })
+  const out: DeliveryState[] = []
+  for (const r of rows) out.push(await notifySampleDispatched({ sampleOrderId: input.sampleOrderId, dispatchId: r.id }, { db }))
+  return out
+}
+
+/** Customer email when the admin enables client evaluation / review. */
 export async function notifySampleEvaluationRequested(input: { sampleOrderId: string }, deps: { db?: FullDb } = {}): Promise<DeliveryState> {
   try {
     const db = await getDb(deps.db)
     const s = await db.sampleOrder.findUnique({
       where: { id: input.sampleOrderId },
-      select: { id: true, sampleNumber: true, productName: true, customer: { select: { name: true, email: true } } },
+      select: { id: true, sampleNumber: true, workflow: true, customer: { select: { name: true, email: true } } },
     })
     if (!s) return 'FAILED'
     return await sendLoggedSampleEmail(
       {
         sampleOrderId: s.id, type: 'EVALUATION_REQUESTED', recipientEmail: s.customer.email,
         idempotencyKey: `sample-evaluation-request:${s.id}`, subject: sampleEvaluationRequestSubject(s.sampleNumber),
-        send: () => sendSampleEvaluationRequestEmail({ customerName: s.customer.name, customerEmail: s.customer.email, sampleNumber: s.sampleNumber, productName: s.productName }),
+        send: () => sendSampleEvaluationRequestEmail({ customerName: s.customer.name, customerEmail: s.customer.email, sampleNumber: s.sampleNumber, reviewTitle: reviewTitle(s.workflow as SampleWorkflowName) }),
       },
       { db },
     )
@@ -195,7 +207,7 @@ export async function notifyAdminsOfSampleEvaluation(
     const db = await getDb(deps.db)
     const s = await db.sampleOrder.findUnique({
       where: { id: input.sampleOrderId },
-      select: { id: true, sampleNumber: true, productName: true, customer: { select: { name: true } } },
+      select: { id: true, sampleNumber: true, customer: { select: { name: true } } },
     })
     if (!s) return ['FAILED']
     const admins = await db.adminUser.findMany({ select: { id: true, email: true } })
@@ -208,7 +220,7 @@ export async function notifyAdminsOfSampleEvaluation(
             idempotencyKey: `sample-evaluation-admin:${s.id}:${admin.id}`, subject: sampleEvaluationAdminSubject(s.sampleNumber),
             send: () =>
               sendSampleEvaluationAdminEmail({
-                adminEmail: admin.email, sampleId: s.id, sampleNumber: s.sampleNumber, productName: s.productName,
+                adminEmail: admin.email, sampleId: s.id, sampleNumber: s.sampleNumber,
                 customerName: s.customer.name, decision: input.decision, rating: input.rating,
               }),
           },
@@ -234,7 +246,7 @@ export async function retrySampleNotification(notificationId: string, deps: { db
 
   let state: DeliveryState
   if (n.type === 'UPDATE_PUBLISHED' && n.updateId) state = await notifySampleUpdatePublished({ sampleOrderId: n.sampleOrderId, updateId: n.updateId }, { db })
-  else if (n.type === 'DISPATCHED') state = await notifySampleDispatched({ sampleOrderId: n.sampleOrderId }, { db })
+  else if (n.type === 'DISPATCHED') state = await notifySampleDispatched({ sampleOrderId: n.sampleOrderId, dispatchId: n.idempotencyKey.replace(/^sample-dispatched:/, '') }, { db })
   else if (n.type === 'EVALUATION_REQUESTED') state = await notifySampleEvaluationRequested({ sampleOrderId: n.sampleOrderId }, { db })
   else if (n.type === 'EVALUATION_SUBMITTED_ADMIN') {
     const ev = await db.sampleOrder.findUnique({ where: { id: n.sampleOrderId }, select: { outcome: true, evaluation: { select: { rating: true } } } })
