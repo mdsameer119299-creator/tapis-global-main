@@ -34,14 +34,22 @@ function escapeEmailHtml(value: string): string {
   return value.replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/>/g, '&gt;').replace(/"/g, '&quot;')
 }
 
-/** Add a real, hidden inbox preheader so Gmail and other clients have useful
- * preview text instead of extracting a blank/ambiguous fragment from markup. */
-export function addCraftTrackEmailPreheader(html: string, text: string): string {
-  if (/class=["'][^"']*crafttrack-preheader/i.test(html)) return html
-  const preview = text.replace(/\s+/g, ' ').trim().slice(0, 160)
-  if (!preview) return html
-  const preheader = `<div class="crafttrack-preheader" style="display:none!important;visibility:hidden;opacity:0;color:transparent;height:0;width:0;max-height:0;max-width:0;overflow:hidden;mso-hide:all;">${escapeEmailHtml(preview)}</div>`
-  return html.replace(/<body\b[^>]*>/i, (body) => body + preheader)
+/** Keep the legal company name and website footer comfortably readable in
+ * Gmail desktop/mobile while preserving the existing ivory-and-gold design. */
+export function applyCraftTrackFooterTypography(html: string): string {
+  return html
+    .replace(
+      /font-size:14px;font-weight:700;letter-spacing:\.45px;line-height:1\.5;color:#2A1D16;/g,
+      'font-size:15px;font-weight:700;letter-spacing:.35px;line-height:1.55;color:#2A1D16;',
+    )
+    .replace(
+      /font-size:13px;font-weight:600;letter-spacing:\.25px;line-height:1\.7;/g,
+      'font-size:16px;font-weight:700;letter-spacing:.2px;line-height:1.6;',
+    )
+    .replace(
+      /font-size:11px;font-weight:600;letter-spacing:1\.6px;color:#8A7659;line-height:1\.6;/g,
+      'font-size:12px;font-weight:700;letter-spacing:1.5px;color:#756044;line-height:1.6;',
+    )
 }
 
 export async function sendCraftTrackEmail({ to, subject, text, html }: CraftTrackEmail): Promise<void> {
@@ -59,7 +67,7 @@ export async function sendCraftTrackEmail({ to, subject, text, html }: CraftTrac
       Authorization: `Bearer ${apiKey}`,
       'Content-Type': 'application/json',
     },
-    body: JSON.stringify({ from, to: [target.to], subject: target.subject, text, html: addCraftTrackEmailPreheader(html, text) }),
+    body: JSON.stringify({ from, to: [target.to], subject: target.subject, text, html: applyCraftTrackFooterTypography(html) }),
     cache: 'no-store',
   })
 
