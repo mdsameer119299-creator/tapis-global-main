@@ -24,7 +24,7 @@ export type DeliveryState = 'SENT' | 'FAILED' | 'SKIPPED'
 type LoggedInput = {
   sampleOrderId: string
   updateId?: string
-  type: 'CUSTOMER_WELCOME' | 'UPDATE_PUBLISHED' | 'DISPATCHED' | 'EVALUATION_REQUESTED' | 'EVALUATION_SUBMITTED_ADMIN' | 'EVALUATION_SUBMITTED_CUSTOMER'
+  type: 'CUSTOMER_WELCOME' | 'STAGE_CHANGED' | 'UPDATE_PUBLISHED' | 'DISPATCHED' | 'EVALUATION_REQUESTED' | 'EVALUATION_SUBMITTED_ADMIN' | 'EVALUATION_SUBMITTED_CUSTOMER'
   recipientEmail: string
   idempotencyKey: string
   subject: string
@@ -101,7 +101,7 @@ async function getDb(db?: FullDb): Promise<FullDb> {
 
 /** First-time CraftTrack welcome for a newly created sample order. Sent only
  * when the customer has not set a password. The notification is retryable. */
-export async function notifySampleWelcome(input: { sampleOrderId: string }, deps: { db?: FullDb } = {}): Promise<DeliveryState> {
+export async function notifySampleWelcome(input: { sampleOrderId: string; resend?: boolean }, deps: { db?: FullDb } = {}): Promise<DeliveryState> {
   try {
     const db = await getDb(deps.db)
     const s = await db.sampleOrder.findUnique({
@@ -116,12 +116,41 @@ export async function notifySampleWelcome(input: { sampleOrderId: string }, deps
       sampleOrderId: s.id,
       type: 'CUSTOMER_WELCOME',
       recipientEmail: s.customer.email,
-      idempotencyKey: `sample-welcome:${s.id}`,
+      idempotencyKey: input.resend ? `sample-welcome:${s.id}:manual:${Date.now()}` : `sample-welcome:${s.id}`,
       subject: 'Welcome to TAPIS GLOBAL CraftTrack',
       send: () => sendWelcomeEmail({ customerName: s.customer.name, customerEmail: s.customer.email, setupUrl }),
     }, { db })
   } catch (err) {
     console.error('[crafttrack] sample welcome notification failed', err)
+    return 'FAILED'
+  }
+}
+
+/** Email the customer after a successful transition to a new sample stage. */
+export async function notifySampleStageChanged(input: { sampleOrderId: string; toStage: SampleStageName }, deps: { db?: FullDb } = {}): Promise<DeliveryState> {
+  try {
+    const db = await getDb(deps.db)
+    const s = await db.sampleOrder.findUnique({
+      where: { id: input.sampleOrderId },
+      select: { id: true, sampleNumber: true, workflow: true, customer: { select: { name: true, email: true } } },
+    })
+    if (!s) return 'FAILED'
+    const label = sampleStageLabel(s.workflow as SampleWorkflowName, input.toStage)
+    return await sendLoggedSampleEmail({
+      sampleOrderId: s.id,
+      type: 'STAGE_CHANGED',
+      recipientEmail: s.customer.email,
+      idempotencyKey: `sample-stage:${s.id}:${input.toStage}`,
+      subject: `Sample stage updated — ${s.sampleNumber}: ${label}`,
+      send: () => sendSampleUpdateEmail({
+        customerName: s.customer.name, customerEmail: s.customer.email, sampleNumber: s.sampleNumber,
+        stageLabel: label, title: `Your sample has moved to ${label}`,
+        body: `The status of your sample order has been updated to ${label}. Sign in to CraftTrack to view the latest progress.`,
+        photoCount: 0,
+      }),
+    }, { db })
+  } catch (err) {
+    console.error('[crafttrack] sample stage notification failed', err)
     return 'FAILED'
   }
 }
@@ -305,6 +334,10 @@ export async function retrySampleNotification(notificationId: string, deps: { db
 
   let state: DeliveryState
   if (n.type === 'CUSTOMER_WELCOME') state = await notifySampleWelcome({ sampleOrderId: n.sampleOrderId }, { db })
+  else if (n.type === 'STAGE_CHANGED') {
+    const toStage = n.idempotencyKey.split(':').at(-1) as SampleStageName
+    state = await notifySampleStageChanged({ sampleOrderId: n.sampleOrderId, toStage }, { db })
+  }
   else if (n.type === 'UPDATE_PUBLISHED' && n.updateId) state = await notifySampleUpdatePublished({ sampleOrderId: n.sampleOrderId, updateId: n.updateId }, { db })
   else if (n.type === 'DISPATCHED') state = await notifySampleDispatched({ sampleOrderId: n.sampleOrderId, dispatchId: n.idempotencyKey.replace(/^sample-dispatched:/, '') }, { db })
   else if (n.type === 'EVALUATION_REQUESTED') state = await notifySampleEvaluationRequested({ sampleOrderId: n.sampleOrderId }, { db })
