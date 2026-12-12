@@ -30,7 +30,7 @@ export async function sendStagePublishedEmail(input: StagePublishedEmailInput): 
   <div style="background:#fff;border:1px solid #E0D3BC;">
     <div style="background:#1A1310;padding:26px;text-align:center;">
       <div style="font-size:20px;letter-spacing:1px;color:#C09B4A;">TAPIS GLOBAL</div>
-      <div style="font-size:11px;letter-spacing:3px;color:#EDD99A;margin-top:5px;">CRAFTTRACK</div>
+      <div style="font-size:11px;letter-spacing:3px;color:#EDD99A;margin-top:5px;">CRAFTTRACK&trade;</div>
     </div>
     <div style="padding:34px 30px;">
       <p style="font-size:15px;line-height:1.7;margin:0 0 18px;">Dear ${escapeHtml(input.journey.customerName)},</p>
@@ -40,7 +40,7 @@ export async function sendStagePublishedEmail(input: StagePublishedEmailInput): 
       <p style="text-align:center;margin:30px 0 12px;"><a href="${safeUrl}" style="display:inline-block;background:#1A1310;color:#EDD99A;padding:14px 28px;text-decoration:none;font-size:14px;">View your CraftTrack order</a></p>
       <p style="font-size:12px;line-height:1.7;color:#8A7362;margin:18px 0 0;">You can sign in any time to follow your order milestones, updates and photographs.</p>
     </div>
-    <div style="border-top:1px solid #E0D3BC;padding:18px 30px;text-align:center;font-size:11px;color:#8A7362;">TAPIS GLOBAL INTERNATIONAL PVT LTD</div>
+    <div style="border-top:1px solid #E0D3BC;padding:18px 24px;background:#FBF8F3;text-align:center;font-size:11px;line-height:1.8;color:#8A7362;">TAPIS GLOBAL INTERNATIONAL PVT LTD<br/><a href="https://www.tapisglobalinternational.com" style="color:#896828;text-decoration:none;letter-spacing:.3px;">www.tapisglobalinternational.com</a></div>
   </div>
 </div></body></html>`
   const text = `Dear ${input.journey.customerName},\n\nOrder: ${input.journey.orderNumber}\nStage: ${input.stageName}\n\n${message}\n\nView your CraftTrack order: ${dashboardUrl}\n\nTAPIS GLOBAL INTERNATIONAL PVT LTD`
@@ -130,7 +130,7 @@ This secure one-time link expires in 24 hours. If you were not expecting this em
   <div style="background:#fff;border:1px solid #E0D3BC;">
     <div style="background:#1A1310;padding:26px;text-align:center;">
       <div style="font-size:20px;letter-spacing:1px;color:#C09B4A;">TAPIS GLOBAL</div>
-      <div style="font-size:11px;letter-spacing:3px;color:#EDD99A;margin-top:5px;">CRAFTTRACK</div>
+      <div style="font-size:11px;letter-spacing:3px;color:#EDD99A;margin-top:5px;">CRAFTTRACK&trade;</div>
     </div>
     <div style="padding:34px 30px;">
       <p style="font-size:15px;line-height:1.7;">Dear ${name},</p>
