@@ -22,7 +22,7 @@ function layout(heading: string, intro: string, bodyHtml: string, ctaUrl: string
 <html><body style="margin:0;padding:0;font-family:Georgia,'Times New Roman',serif;background:#F8F4EE;">
   <div style="max-width:480px;margin:0 auto;padding:32px 20px;">
     <div style="background:#fff;border:1px solid #E0D3BC;overflow:hidden;">
-      <div style="background:#1A1310;padding:24px;text-align:center;"><span style="font-family:Georgia,serif;font-size:19px;color:#C09B4A;">CraftTrack&trade; Samples</span></div>
+      <div style="background:#1A1310;padding:26px;text-align:center;"><div style="font-family:Georgia,serif;font-size:20px;letter-spacing:1px;color:#C09B4A;">TAPIS GLOBAL</div><div style="font-family:Georgia,serif;font-size:11px;letter-spacing:3px;color:#EDD99A;margin-top:5px;">CRAFTTRACK</div></div>
       <div style="padding:28px;">
         <p style="margin:0 0 10px;font-size:13px;color:#6B5545;">${esc(intro)}</p>
         <h1 style="margin:0 0 16px;font-size:22px;font-weight:normal;color:#1A1310;">${esc(heading)}</h1>
