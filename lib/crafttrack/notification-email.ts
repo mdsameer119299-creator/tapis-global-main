@@ -22,7 +22,7 @@ type StagePublishedEmailInput = {
 export async function sendStagePublishedEmail(input: StagePublishedEmailInput): Promise<void> {
   const dashboardUrl = `${getCraftTrackBaseUrl()}/crafttrack/dashboard/${encodeURIComponent(input.journey.orderNumber)}`
   const safeUrl = escapeHtml(dashboardUrl)
-  const subject = `Production update — ${input.journey.orderNumber}: ${input.stageName}`
+  const subject = 'Your CraftTrack™ order has moved to a new stage'
   const message = `Your order has moved to ${input.stageName}. The latest progress update and any newly published photographs are ready to view in CraftTrack.`
   const html = `
 <!DOCTYPE html><html><body style="margin:0;padding:0;background:#F8F4EE;font-family:Georgia,'Times New Roman',serif;color:#1A1310;">
@@ -34,16 +34,16 @@ export async function sendStagePublishedEmail(input: StagePublishedEmailInput): 
     </div>
     <div style="padding:34px 30px;">
       <p style="font-size:15px;line-height:1.7;margin:0 0 18px;">Dear ${escapeHtml(input.journey.customerName)},</p>
-      <p style="font-size:12px;letter-spacing:.3px;color:#8A7362;margin:0 0 10px;">ORDER ${escapeHtml(input.journey.orderNumber)}</p>
+      <p style="font-size:12px;letter-spacing:.3px;color:#8A7362;margin:0 0 10px;">Order ${escapeHtml(input.journey.orderNumber)}</p>
       <h1 style="font-size:25px;font-weight:normal;line-height:1.3;margin:0 0 18px;">${escapeHtml(input.stageName)}</h1>
       <p style="font-size:15px;line-height:1.8;color:#5B4A3D;margin:0;">${escapeHtml(message)}</p>
-      <p style="text-align:center;margin:30px 0 12px;"><a href="${safeUrl}" style="display:inline-block;background:#1A1310;color:#EDD99A;padding:14px 28px;text-decoration:none;font-size:14px;">View your CraftTrack order</a></p>
+      <p style="text-align:center;margin:30px 0 12px;"><a href="${safeUrl}" style="display:inline-block;background:#1A1310;color:#EDD99A;padding:14px 28px;text-decoration:none;font-size:14px;">View your CraftTrack&trade;</a></p>
       <p style="font-size:12px;line-height:1.7;color:#8A7362;margin:18px 0 0;">You can sign in any time to follow your order milestones, updates and photographs.</p>
     </div>
     <div style="border-top:1px solid #E0D3BC;padding:18px 24px;background:#FBF8F3;text-align:center;font-size:11px;line-height:1.8;color:#1A1310;"><strong>TAPIS GLOBAL INTERNATIONAL PVT LTD</strong><br/><a href="https://www.tapisglobalinternational.com" style="color:#896828;text-decoration:none;letter-spacing:.2px;">www.tapisglobalinternational.com</a><br/><span style="font-size:10px;letter-spacing:1px;color:#9A866F;">CRAFTTRACK&trade;</span></div>
   </div>
 </div></body></html>`
-  const text = `Dear ${input.journey.customerName},\n\nOrder: ${input.journey.orderNumber}\nStage: ${input.stageName}\n\n${message}\n\nView your CraftTrack order: ${dashboardUrl}\n\nTAPIS GLOBAL INTERNATIONAL PVT LTD`
+  const text = `${input.journey.orderNumber} — ${input.stageName}\n\nDear ${input.journey.customerName},\n\n${message}\n\nView your CraftTrack™ order: ${dashboardUrl}\n\nTAPIS GLOBAL INTERNATIONAL PVT LTD\nwww.tapisglobalinternational.com\nCraftTrack™`
   await sendCraftTrackEmail({ to: input.journey.customerEmail, subject, text, html })
 }
 
