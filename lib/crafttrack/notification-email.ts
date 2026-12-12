@@ -65,7 +65,7 @@ type PasswordSetupEmailInput = {
  * protect from a slow mail provider in the first place. */
 export async function sendPasswordSetupEmail(input: PasswordSetupEmailInput): Promise<void> {
   const action = input.hasPassword ? 'Reset your CraftTrack™ password' : 'Set up your CraftTrack™ account'
-  const subject = input.hasPassword ? 'Reset your CraftTrack™ password' : 'Set up your CraftTrack™ login'
+  const subject = input.hasPassword ? 'Reset your CraftTrack™ password' : 'Set up your CraftTrack™ account'
   const bodyCopy = input.hasPassword
     ? 'Use the link below to set a new password for your CraftTrack™ account.'
     : 'Use the link below to set up a password and access your CraftTrack™ account — you’ll be able to follow your order’s progress any time.'
@@ -136,7 +136,7 @@ This secure one-time link expires in 24 hours. If you were not expecting this em
     <div style="padding:34px 30px;">
       <p style="font-size:15px;line-height:1.7;">Dear ${name},</p>
       <h1 style="font-size:25px;font-weight:normal;line-height:1.25;">Your order has a story. Follow every step.</h1>
-      <p style="font-size:15px;line-height:1.8;color:#5B4A3D;">Welcome to CraftTrack, your private window into the making of your TAPIS GLOBAL order. Follow production milestones, dated updates, photographs and dispatch information as they become available.</p>
+      <p style="font-size:15px;line-height:1.8;color:#5B4A3D;">Welcome to CraftTrack&trade;, your private window into the making of your TAPIS GLOBAL order. Follow production milestones, dated updates, photographs and dispatch information as they become available.</p>
       <p style="text-align:center;margin:30px 0;"><a href="${url}" style="display:inline-block;background:#1A1310;color:#EDD99A;padding:14px 28px;text-decoration:none;font-size:14px;">Activate your CraftTrack&trade; account</a></p>
       <p style="font-size:12px;line-height:1.7;color:#8A7362;">This secure one-time link expires in 24 hours. If you were not expecting this email, you can ignore it or contact TAPIS GLOBAL.</p>
     </div>
