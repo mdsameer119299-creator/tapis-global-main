@@ -335,7 +335,8 @@ export async function retrySampleNotification(notificationId: string, deps: { db
   let state: DeliveryState
   if (n.type === 'CUSTOMER_WELCOME') state = await notifySampleWelcome({ sampleOrderId: n.sampleOrderId, idempotencyKey: n.idempotencyKey }, { db })
   else if (n.type === 'STAGE_CHANGED') {
-    const toStage = n.idempotencyKey.split(':').at(-1) as SampleStageName
+    const keyParts = n.idempotencyKey.split(':')
+    const toStage = keyParts[keyParts.length - 1] as SampleStageName
     state = await notifySampleStageChanged({ sampleOrderId: n.sampleOrderId, toStage }, { db })
   }
   else if (n.type === 'UPDATE_PUBLISHED' && n.updateId) state = await notifySampleUpdatePublished({ sampleOrderId: n.sampleOrderId, updateId: n.updateId }, { db })
