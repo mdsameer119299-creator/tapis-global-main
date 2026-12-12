@@ -101,7 +101,7 @@ async function getDb(db?: FullDb): Promise<FullDb> {
 
 /** First-time CraftTrack welcome for a newly created sample order. Sent only
  * when the customer has not set a password. The notification is retryable. */
-export async function notifySampleWelcome(input: { sampleOrderId: string; resend?: boolean }, deps: { db?: FullDb } = {}): Promise<DeliveryState> {
+export async function notifySampleWelcome(input: { sampleOrderId: string; resend?: boolean; idempotencyKey?: string }, deps: { db?: FullDb } = {}): Promise<DeliveryState> {
   try {
     const db = await getDb(deps.db)
     const s = await db.sampleOrder.findUnique({
@@ -116,7 +116,7 @@ export async function notifySampleWelcome(input: { sampleOrderId: string; resend
       sampleOrderId: s.id,
       type: 'CUSTOMER_WELCOME',
       recipientEmail: s.customer.email,
-      idempotencyKey: input.resend ? `sample-welcome:${s.id}:manual:${Date.now()}` : `sample-welcome:${s.id}`,
+      idempotencyKey: input.idempotencyKey ?? (input.resend ? `sample-welcome:${s.id}:manual:${Date.now()}` : `sample-welcome:${s.id}`),
       subject: 'Welcome to TAPIS GLOBAL CraftTrack',
       send: () => sendWelcomeEmail({ customerName: s.customer.name, customerEmail: s.customer.email, setupUrl }),
     }, { db })
@@ -333,7 +333,7 @@ export async function retrySampleNotification(notificationId: string, deps: { db
   if (n.status === 'SENT') return { status: 400, body: { ok: false, error: 'Only a failed or interrupted notification can be retried.' } }
 
   let state: DeliveryState
-  if (n.type === 'CUSTOMER_WELCOME') state = await notifySampleWelcome({ sampleOrderId: n.sampleOrderId }, { db })
+  if (n.type === 'CUSTOMER_WELCOME') state = await notifySampleWelcome({ sampleOrderId: n.sampleOrderId, idempotencyKey: n.idempotencyKey }, { db })
   else if (n.type === 'STAGE_CHANGED') {
     const toStage = n.idempotencyKey.split(':').at(-1) as SampleStageName
     state = await notifySampleStageChanged({ sampleOrderId: n.sampleOrderId, toStage }, { db })
