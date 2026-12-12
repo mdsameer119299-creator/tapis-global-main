@@ -500,6 +500,7 @@ enum SampleEventType {
 
 enum SampleNotificationType {
   CUSTOMER_WELCOME
+  STAGE_CHANGED
   UPDATE_PUBLISHED
   DISPATCHED
   EVALUATION_REQUESTED

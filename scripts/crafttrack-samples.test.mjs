@@ -550,11 +550,53 @@ test('logged sample email: duplicates are suppressed; failures are recorded and 
   assert.equal(fake.tables.notifications.length, 2); assert.equal(sends, 3)
 })
 
+test('manual welcome resend endpoint is admin-gated and reuses the existing sample welcome sender', () => {
+  const route = readFileSync(resolve(ROOT, 'app/api/admin/crafttrack/samples/[sampleId]/welcome/route.ts'), 'utf8')
+  assert.match(route, /await adminGate\(\)/)
+  assert.match(route, /notifySampleWelcome\(\{ sampleOrderId: sampleId, resend: true \}\)/)
+})
+
+test('stage-change email type is represented in Prisma and has an additive enum migration', () => {
+  const schema = readFileSync(resolve(ROOT, 'prisma/schema.prisma'), 'utf8')
+  const migration = readFileSync(resolve(ROOT, 'prisma/migrations/20261213100000_crafttrack_sample_stage_changed_notification/migration.sql'), 'utf8')
+  const enumBlock = /enum SampleNotificationType \{([\s\S]*?)\}/.exec(schema)
+  assert.ok(enumBlock, 'SampleNotificationType exists')
+  assert.match(enumBlock[1], /STAGE_CHANGED/)
+  assert.match(migration, /ALTER TYPE "SampleNotificationType" ADD VALUE IF NOT EXISTS 'STAGE_CHANGED'/)
+})
+
 test('simultaneous identical sends deliver exactly once', async () => {
   const fake = makeFakeDb(); const { sample } = await newSample(fake); let sends = 0
   const run = () => NT.sendLoggedSampleEmail({ sampleOrderId: sample.id, type: 'EVALUATION_REQUESTED', recipientEmail: 'c@x', idempotencyKey: 'dup', subject: 's', send: async () => { sends++ } }, { db: fake.db })
   await Promise.all([run(), run(), run()])
   assert.equal(sends, 1)
+})
+
+test('customer receives one logged email for each successful sample stage transition', async () => {
+  const fake = makeFakeDb()
+  const { sample } = await newSample(fake)
+  const previousFetch = globalThis.fetch
+  const previousKey = process.env.RESEND_API_KEY
+  const previousBase = process.env.CRAFTTRACK_BASE_URL
+  const requests = []
+  process.env.RESEND_API_KEY = 're_fake_test_key'
+  process.env.CRAFTTRACK_BASE_URL = 'https://preview.example.test'
+  globalThis.fetch = async (_url, init) => {
+    requests.push(JSON.parse(init.body))
+    return new Response(JSON.stringify({ id: 'email-test' }), { status: 200 })
+  }
+  try {
+    assert.equal(await NT.notifySampleStageChanged({ sampleOrderId: sample.id, toStage: 'PREPARATION' }, { db: fake.db }), 'SENT')
+    assert.equal(await NT.notifySampleStageChanged({ sampleOrderId: sample.id, toStage: 'PREPARATION' }, { db: fake.db }), 'SKIPPED')
+    assert.equal(fake.tables.notifications.length, 1)
+    assert.equal(fake.tables.notifications[0].type, 'STAGE_CHANGED')
+    assert.equal(fake.tables.notifications[0].status, 'SENT')
+    assert.match(requests[0].subject, /PREPARATION|Preparation/i)
+  } finally {
+    globalThis.fetch = previousFetch
+    if (previousKey === undefined) delete process.env.RESEND_API_KEY; else process.env.RESEND_API_KEY = previousKey
+    if (previousBase === undefined) delete process.env.CRAFTTRACK_BASE_URL; else process.env.CRAFTTRACK_BASE_URL = previousBase
+  }
 })
 
 // ── flag, wording, separation and security source guards ─────────────────────
