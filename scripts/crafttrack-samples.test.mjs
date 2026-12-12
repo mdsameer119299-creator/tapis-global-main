@@ -550,6 +550,12 @@ test('logged sample email: duplicates are suppressed; failures are recorded and 
   assert.equal(fake.tables.notifications.length, 2); assert.equal(sends, 3)
 })
 
+test('manual welcome resend endpoint is admin-gated and reuses the existing sample welcome sender', () => {
+  const route = readFileSync(resolve(ROOT, 'app/api/admin/crafttrack/samples/[sampleId]/welcome/route.ts'), 'utf8')
+  assert.match(route, /await adminGate\(\)/)
+  assert.match(route, /notifySampleWelcome\(\{ sampleOrderId: sampleId, resend: true \}\)/)
+})
+
 test('stage-change email type is represented in Prisma and has an additive enum migration', () => {
   const schema = readFileSync(resolve(ROOT, 'prisma/schema.prisma'), 'utf8')
   const migration = readFileSync(resolve(ROOT, 'prisma/migrations/20261213100000_crafttrack_sample_stage_changed_notification/migration.sql'), 'utf8')
