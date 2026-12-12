@@ -123,7 +123,7 @@ const journey = { orderNumber: 'TGI-2026-8041', customerEmail: 'ellebe@example.c
   resetEnv()
   const calls = stubFetch(() => new Response('{}', { status: 200 }))
   await sendPasswordSetupEmail({ customerName: 'Ellebe', customerEmail: 'ellebe@example.com', link: 'https://x/set-password?token=t', hasPassword: false })
-  ok('invitation email still sent via Resend from the same sender', calls[0]?.url === 'https://api.resend.com/emails' && calls[0]?.body.from === EXPECTED_FROM && calls[0]?.body.subject === 'Set up your CraftTrack™ login')
+  ok('invitation email still sent via Resend from the same sender', calls[0]?.url === 'https://api.resend.com/emails' && calls[0]?.body.from === EXPECTED_FROM && calls[0]?.body.subject === 'Set up your CraftTrack™ account')
 }
 
 // ── Publication trigger ───────────────────────────────────────────────────
