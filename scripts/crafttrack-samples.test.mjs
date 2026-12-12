@@ -717,3 +717,94 @@ test('migration encodes order isolation, stage-workflow integrity and the notifi
   assert.ok(!/\b(DROP|TRUNCATE|DELETE\s+FROM|INSERT\s+INTO|ADD\s+COLUMN|GRANT)\b/i.test(sql))
   for (const m of sql.matchAll(/ALTER TABLE "([a-z_]+)"/g)) assert.match(m[1], /^crafttrack_sample_/)
 })
+
+// ── full-lifecycle regressions: both workflows persist ONLY stage values their database CHECKs accept ──────────
+// Mirrors the migration's constraints: orders_stage_workflow_check, stages_workflow_stage_check, updates_stage_check.
+const SIX = ['ORDER_RECEIVED', 'PREPARATION', 'QUALITY_CHECK', 'READY_FOR_DISPATCH', 'DISPATCHED', 'CLIENT_EVALUATION']
+const THREE = ['SAMPLES_BEING_SENT', 'READY_TO_DISPATCH', 'DISPATCHED']
+const allowedFor = (wf) => (wf === 'READY_DISPATCH' ? THREE : SIX)
+function assertPersistedStagesValid(fake, sampleId, where) {
+  const o = row(fake, sampleId)
+  assert.ok(allowedFor(o.workflow).includes(o.currentStage), `${where}: order stage ${o.currentStage} not allowed for ${o.workflow}`)
+  for (const s of fake.tables.stages.filter((x) => x.sampleOrderId === sampleId)) {
+    assert.equal(s.workflow, o.workflow, `${where}: stage row workflow`)
+    assert.ok(allowedFor(o.workflow).includes(s.stage), `${where}: stage row ${s.stage}`)
+  }
+  for (const u of fake.tables.updates.filter((x) => x.sampleOrderId === sampleId)) assert.ok(SIX.includes(u.stage), `${where}: update stage ${u.stage} violates updates_stage_check`)
+  if (o.workflow === 'READY_DISPATCH') assert.equal(fake.tables.updates.filter((x) => x.sampleOrderId === sampleId).length, 0, `${where}: Ready Sample Dispatch must never write progress updates`)
+}
+const viewOf = (fake, sample) => V.getCustomerSampleView({ customerId: row(fake, sample.id).customerId, sampleNumber: sample.sampleNumber }, { db: fake.db })
+
+test('REGRESSION Ready Sample Dispatch: all three stages are saved and displayed, review is a separate non-stage action, nothing violates the DB CHECKs', async () => {
+  const fake = makeFakeDb()
+  const { sample } = await newSample(fake, { workflow: 'READY_DISPATCH', items: [item('Jute swatch', 4, 'JUTE'), item('Yarn card', 3, 'COLOUR_YARN'), item('Material', 1, 'MATERIAL')] })
+  const its = fake.tables.items.filter((i) => i.sampleOrderId === sample.id)
+  assertPersistedStagesValid(fake, sample.id, 'created')
+  let v = await viewOf(fake, sample)
+  assert.deepEqual(v.stages.map((s) => s.key), THREE); assert.equal(v.currentStage, 'SAMPLES_BEING_SENT')
+
+  for (const i of its) await photo(fake, sample.id, i.id)
+  assert.ok((await adv(fake, sample.id, 'READY_TO_DISPATCH')).ok); assertPersistedStagesValid(fake, sample.id, 'ready-to-dispatch')
+  v = await viewOf(fake, sample); assert.equal(v.currentStage, 'READY_TO_DISPATCH'); assert.equal(v.currentStageLabel, 'Ready to Dispatch')
+  assert.deepEqual(v.stages.map((s) => s.status), ['COMPLETE', 'IN_PROGRESS', 'PENDING'])
+
+  // review / progress updates are not available as formal stages of this workflow
+  assert.equal((await adv(fake, sample.id, 'CLIENT_EVALUATION')).code, 'INVALID_TARGET')
+  assert.equal((await E.enableSampleEvaluation({ sampleOrderId: sample.id, actor: 'a' }, { db: fake.db })).code, 'WRONG_STAGE')
+  assert.equal((await R.createSampleUpdate({ sampleOrderId: sample.id, title: 't', body: 'b' }, { db: fake.db })).code, 'WRONG_WORKFLOW')
+
+  // two partial dispatches, each with a courier receipt
+  const d1 = await dispatch(fake, sample.id, [{ sampleItemId: its[0].id, quantity: 4 }, { sampleItemId: its[1].id, quantity: 1 }])
+  const d2 = await dispatch(fake, sample.id, [{ sampleItemId: its[1].id, quantity: 2 }, { sampleItemId: its[2].id, quantity: 1 }], { trackingNumber: 'AWB2' })
+  assert.ok(d1.ok && d2.ok)
+  await doc(fake, sample.id, d1.dispatchId); await doc(fake, sample.id, d2.dispatchId)
+  assert.ok((await adv(fake, sample.id, 'DISPATCHED')).ok); assertPersistedStagesValid(fake, sample.id, 'dispatched')
+  v = await viewOf(fake, sample)
+  assert.equal(v.currentStage, 'DISPATCHED'); assert.deepEqual(v.stages.map((s) => s.status), ['COMPLETE', 'COMPLETE', 'IN_PROGRESS'])
+  assert.deepEqual(v.dispatches.map((d) => d.reference), [`${sample.sampleNumber}-D01`, `${sample.sampleNumber}-D02`])
+  assert.equal(v.canReview, false)
+
+  // review needs ALL dispatches delivered AND the admin to enable it
+  assert.equal((await E.enableSampleEvaluation({ sampleOrderId: sample.id, actor: 'a' }, { db: fake.db })).code, 'NOT_READY')
+  assert.ok((await deliver(fake, sample.id, d1.dispatchId)).ok)
+  assert.equal((await E.enableSampleEvaluation({ sampleOrderId: sample.id, actor: 'a' }, { db: fake.db })).code, 'NOT_READY', 'one dispatch still undelivered')
+  assert.equal((await submit(fake, sample)).code, 'NOT_OPEN', 'customer cannot review before the admin enables it')
+  assert.ok((await deliver(fake, sample.id, d2.dispatchId)).ok)
+  assert.ok((await E.enableSampleEvaluation({ sampleOrderId: sample.id, actor: 'a' }, { db: fake.db })).ok)
+  assertPersistedStagesValid(fake, sample.id, 'review-enabled')
+  assert.equal(row(fake, sample.id).currentStage, 'DISPATCHED', 'Client Review does not move the order to another stage')
+  v = await viewOf(fake, sample); assert.equal(v.canReview, true); assert.equal(v.stages.length, 3); assert.equal(v.reviewTitle, 'Client Review')
+
+  assert.ok((await submit(fake, sample, { decision: 'NOT_APPROVED', rating: 2, feedback: 'Colour is off' })).ok)
+  assertPersistedStagesValid(fake, sample.id, 'review-submitted')
+  assert.equal((await submit(fake, sample)).code, 'ALREADY_SUBMITTED')
+  v = await viewOf(fake, sample); assert.equal(v.closed, true); assert.equal(v.evaluation.decision, 'NOT_APPROVED')
+  assert.deepEqual(v.stages.map((s) => s.status), ['COMPLETE', 'COMPLETE', 'COMPLETE'])
+})
+
+test('REGRESSION Customer Sample Request: six stages, progress updates carry only the six allowed stages, Client Evaluation follows a separate enable action', async () => {
+  const fake = makeFakeDb()
+  const { sample, items } = await requestOrderReady(fake, [item('Rug A', 5), item('Rug B', 2)])
+  const stageSeen = new Set()
+  const checkpoint = async (label) => {
+    assertPersistedStagesValid(fake, sample.id, label)
+    const u = await R.createSampleUpdate({ sampleOrderId: sample.id, title: `Update at ${label}`, body: 'progress' }, { db: fake.db }); assert.ok(u.ok)
+    await R.publishSampleUpdate({ sampleOrderId: sample.id, updateId: u.updateId, actor: 'a' }, { db: fake.db })
+    stageSeen.add(row(fake, sample.id).currentStage)
+  }
+  await checkpoint('ready-for-dispatch')
+  const d1 = await dispatch(fake, sample.id, [{ sampleItemId: items[0].id, quantity: 3 }])
+  assert.ok((await adv(fake, sample.id, 'DISPATCHED')).ok); await checkpoint('dispatched')
+  const d2 = await dispatch(fake, sample.id, [{ sampleItemId: items[0].id, quantity: 2 }, { sampleItemId: items[1].id, quantity: 2 }])
+  assert.equal((await dispatch(fake, sample.id, [{ sampleItemId: items[0].id, quantity: 1 }])).code, 'QUANTITY_EXCEEDED', 'never more than requested')
+  assert.equal((await E.enableSampleEvaluation({ sampleOrderId: sample.id, actor: 'a' }, { db: fake.db })).code, 'NOT_READY')
+  await deliver(fake, sample.id, d1.dispatchId); await deliver(fake, sample.id, d2.dispatchId)
+  assert.ok((await E.enableSampleEvaluation({ sampleOrderId: sample.id, actor: 'a' }, { db: fake.db })).ok)
+  assert.equal(row(fake, sample.id).currentStage, 'CLIENT_EVALUATION'); await checkpoint('client-evaluation')
+  assert.ok(stageSeen.has('DISPATCHED') && stageSeen.has('CLIENT_EVALUATION'))
+  const v = await viewOf(fake, sample)
+  assert.deepEqual(v.stages.map((s) => s.key), SIX); assert.equal(v.updates.length, 3); assert.ok(v.canReview)
+  assert.ok((await submit(fake, sample, { decision: 'APPROVED' })).ok)
+  assertPersistedStagesValid(fake, sample.id, 'submitted')
+  assert.ok(!SIX.concat(THREE).some((k) => /REVIS|REWORK|REDO/i.test(k)) && JSON.stringify(C.SAMPLE_DECISIONS) === '["APPROVED","NOT_APPROVED"]', 'no revision option')
+})
