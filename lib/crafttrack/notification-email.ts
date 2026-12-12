@@ -64,7 +64,7 @@ type PasswordSetupEmailInput = {
  * failure back to the admin directly, since this one has no DB write to
  * protect from a slow mail provider in the first place. */
 export async function sendPasswordSetupEmail(input: PasswordSetupEmailInput): Promise<void> {
-  const action = input.hasPassword ? 'Reset your password' : 'Set up your login'
+  const action = input.hasPassword ? 'Reset your CraftTrack™ password' : 'Set up your CraftTrack™ account'
   const subject = input.hasPassword ? 'Reset your CraftTrack™ password' : 'Set up your CraftTrack™ login'
   const bodyCopy = input.hasPassword
     ? 'Use the link below to set a new password for your CraftTrack™ account.'
@@ -75,7 +75,7 @@ export async function sendPasswordSetupEmail(input: PasswordSetupEmailInput): Pr
 <html>
 <body style="margin:0;padding:0;font-family:Georgia,'Times New Roman',serif;background:#F8F4EE;">
   <div style="max-width:480px;margin:0 auto;padding:32px 20px;">
-    <div style="background:#fff;border:1px solid #E0D3BC;overflow:hidden;">
+    <div style="background:#fff;border:1px solid #E0D3BC;">
       <div style="background:#1A1310;padding:24px;text-align:center;">
         <div style="font-size:20px;letter-spacing:1px;color:#C09B4A;">TAPIS GLOBAL</div><div style="font-size:11px;letter-spacing:3px;color:#EDD99A;margin-top:5px;">CRAFTTRACK&trade;</div>
       </div>
@@ -86,6 +86,7 @@ export async function sendPasswordSetupEmail(input: PasswordSetupEmailInput): Pr
         <a href="${input.link}" style="display:inline-block;background:#1A1310;color:#EDD99A;padding:12px 28px;text-decoration:none;font-size:14px;">${escapeHtml(action)}</a>
         <p style="margin:24px 0 0;font-size:12px;color:#8A7362;">This link expires in 24 hours. If you didn't request this, you can ignore this email.</p>
       </div>
+      <div style="border-top:1px solid #E0D3BC;padding:18px 24px;background:#FBF8F3;text-align:center;font-size:11px;line-height:1.8;color:#1A1310;"><strong>TAPIS GLOBAL INTERNATIONAL PVT LTD</strong><br/><a href="https://www.tapisglobalinternational.com" style="color:#896828;text-decoration:none;letter-spacing:.2px;">www.tapisglobalinternational.com</a><br/><span style="font-size:10px;letter-spacing:1px;color:#9A866F;">CRAFTTRACK&trade;</span></div>
     </div>
   </div>
 </body>
@@ -114,14 +115,14 @@ type WelcomeEmailInput = {
 export async function sendWelcomeEmail(input: WelcomeEmailInput): Promise<void> {
   const name = escapeHtml(input.customerName)
   const url = escapeHtml(input.setupUrl)
-  const subject = 'Welcome to TAPIS GLOBAL CraftTrack'
+  const subject = 'Welcome to TAPIS GLOBAL CraftTrack™'
   const text = `Dear ${input.customerName},
 
-Welcome to TAPIS GLOBAL CraftTrack — your private window into the making of your order.
+Welcome to TAPIS GLOBAL CraftTrack™ — your private window into the making of your order.
 
 Follow production milestones, dated updates, photographs and dispatch information as they become available.
 
-Activate your CraftTrack account: ${input.setupUrl}
+Activate your CraftTrack™ account: ${input.setupUrl}
 
 This secure one-time link expires in 24 hours. If you were not expecting this email, you can ignore it or contact TAPIS GLOBAL.`
   const html = `
@@ -136,7 +137,7 @@ This secure one-time link expires in 24 hours. If you were not expecting this em
       <p style="font-size:15px;line-height:1.7;">Dear ${name},</p>
       <h1 style="font-size:25px;font-weight:normal;line-height:1.25;">Your order has a story. Follow every step.</h1>
       <p style="font-size:15px;line-height:1.8;color:#5B4A3D;">Welcome to CraftTrack, your private window into the making of your TAPIS GLOBAL order. Follow production milestones, dated updates, photographs and dispatch information as they become available.</p>
-      <p style="text-align:center;margin:30px 0;"><a href="${url}" style="display:inline-block;background:#1A1310;color:#EDD99A;padding:14px 28px;text-decoration:none;font-size:14px;">Activate your CraftTrack account</a></p>
+      <p style="text-align:center;margin:30px 0;"><a href="${url}" style="display:inline-block;background:#1A1310;color:#EDD99A;padding:14px 28px;text-decoration:none;font-size:14px;">Activate your CraftTrack&trade; account</a></p>
       <p style="font-size:12px;line-height:1.7;color:#8A7362;">This secure one-time link expires in 24 hours. If you were not expecting this email, you can ignore it or contact TAPIS GLOBAL.</p>
     </div>
     <div style="border-top:1px solid #E0D3BC;padding:18px 24px;background:#FBF8F3;text-align:center;font-size:11px;line-height:1.8;color:#1A1310;"><strong>TAPIS GLOBAL INTERNATIONAL PVT LTD</strong><br/><a href="https://www.tapisglobalinternational.com" style="color:#896828;text-decoration:none;letter-spacing:.2px;">www.tapisglobalinternational.com</a><br/><span style="font-size:10px;letter-spacing:1px;color:#9A866F;">CRAFTTRACK&trade;</span></div>
@@ -200,7 +201,7 @@ export async function sendOrderSummaryEmail(input: OrderSummaryEmailInput): Prom
       <p style="text-align:center;margin:28px 0;"><a href="${escapeHtml(dashboardUrl)}" style="display:inline-block;background:#1A1310;color:#EDD99A;padding:13px 26px;text-decoration:none;font-size:14px;">View your CraftTrack order</a></p>
       <p style="font-size:12px;line-height:1.7;color:#8A7362;">Please contact our team if any detail needs correction. Only the specifications listed above have been recorded; fields not supplied are intentionally omitted.</p>
     </div>
-    <div style="border-top:1px solid #E0D3BC;padding:18px 24px;text-align:center;font-size:11px;color:#8A7362;">TAPIS GLOBAL INTERNATIONAL PVT LTD</div>
+    <div style="border-top:1px solid #E0D3BC;padding:18px 24px;background:#FBF8F3;text-align:center;font-size:11px;line-height:1.8;color:#1A1310;"><strong>TAPIS GLOBAL INTERNATIONAL PVT LTD</strong><br/><a href="https://www.tapisglobalinternational.com" style="color:#896828;text-decoration:none;letter-spacing:.2px;">www.tapisglobalinternational.com</a><br/><span style="font-size:10px;letter-spacing:1px;color:#9A866F;">CRAFTTRACK&trade;</span></div>
   </div>
 </div></body></html>`
   await sendCraftTrackEmail({ to: input.customerEmail, subject, text, html })
@@ -255,7 +256,7 @@ export async function sendProductionUpdateEmail(input: ProductionUpdateEmailInpu
       ${estimate ? `<p style="font-size:12px;color:#8A7362;">Estimated date (subject to change): ${escapeHtml(estimate)}</p>` : ''}
       <p style="text-align:center;margin:28px 0;"><a href="${escapeHtml(dashboardUrl)}" style="display:inline-block;background:#1A1310;color:#EDD99A;padding:13px 26px;text-decoration:none;font-size:14px;">View your progress and photographs</a></p>
     </div>
-    <div style="border-top:1px solid #E0D3BC;padding:18px 24px;text-align:center;font-size:11px;color:#8A7362;">TAPIS GLOBAL INTERNATIONAL PVT LTD</div>
+    <div style="border-top:1px solid #E0D3BC;padding:18px 24px;background:#FBF8F3;text-align:center;font-size:11px;line-height:1.8;color:#1A1310;"><strong>TAPIS GLOBAL INTERNATIONAL PVT LTD</strong><br/><a href="https://www.tapisglobalinternational.com" style="color:#896828;text-decoration:none;letter-spacing:.2px;">www.tapisglobalinternational.com</a><br/><span style="font-size:10px;letter-spacing:1px;color:#9A866F;">CRAFTTRACK&trade;</span></div>
   </div>
 </div></body></html>`
   await sendCraftTrackEmail({ to: input.customerEmail, subject, text, html })
