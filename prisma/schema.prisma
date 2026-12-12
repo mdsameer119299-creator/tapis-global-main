@@ -503,6 +503,7 @@ enum SampleNotificationType {
   DISPATCHED
   EVALUATION_REQUESTED
   EVALUATION_SUBMITTED_ADMIN
+  EVALUATION_SUBMITTED_CUSTOMER
 }
 
 enum SampleNotificationStatus {

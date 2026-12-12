@@ -4,10 +4,12 @@ import { reviewTitle, sampleStageLabel, type SampleDecision, type SampleStageNam
 import {
   sampleDispatchedSubject,
   sampleEvaluationAdminSubject,
+  sampleEvaluationCustomerSubject,
   sampleEvaluationRequestSubject,
   sampleUpdateSubject,
   sendSampleDispatchedEmail,
   sendSampleEvaluationAdminEmail,
+  sendSampleEvaluationCustomerEmail,
   sendSampleEvaluationRequestEmail,
   sendSampleUpdateEmail,
 } from './sample-emails'
@@ -19,7 +21,7 @@ export type DeliveryState = 'SENT' | 'FAILED' | 'SKIPPED'
 type LoggedInput = {
   sampleOrderId: string
   updateId?: string
-  type: 'UPDATE_PUBLISHED' | 'DISPATCHED' | 'EVALUATION_REQUESTED' | 'EVALUATION_SUBMITTED_ADMIN'
+  type: 'UPDATE_PUBLISHED' | 'DISPATCHED' | 'EVALUATION_REQUESTED' | 'EVALUATION_SUBMITTED_ADMIN' | 'EVALUATION_SUBMITTED_CUSTOMER'
   recipientEmail: string
   idempotencyKey: string
   subject: string
@@ -235,6 +237,33 @@ export async function notifyAdminsOfSampleEvaluation(
   }
 }
 
+/** Confirmation email to the customer after their decision is stored. One per sample (the decision is final),
+ * so the key is per sample and a repeat or retry can never send a second copy. Never throws. */
+export async function notifyCustomerOfSampleEvaluation(
+  input: { sampleOrderId: string; decision: SampleDecision },
+  deps: { db?: FullDb } = {},
+): Promise<DeliveryState> {
+  try {
+    const db = await getDb(deps.db)
+    const s = await db.sampleOrder.findUnique({
+      where: { id: input.sampleOrderId },
+      select: { id: true, sampleNumber: true, customer: { select: { name: true, email: true } } },
+    })
+    if (!s) return 'FAILED'
+    return await sendLoggedSampleEmail(
+      {
+        sampleOrderId: s.id, type: 'EVALUATION_SUBMITTED_CUSTOMER', recipientEmail: s.customer.email,
+        idempotencyKey: `sample-evaluation-customer:${s.id}`, subject: sampleEvaluationCustomerSubject(s.sampleNumber),
+        send: () => sendSampleEvaluationCustomerEmail({ customerName: s.customer.name, customerEmail: s.customer.email, sampleNumber: s.sampleNumber, decision: input.decision }),
+      },
+      { db },
+    )
+  } catch (err) {
+    console.error('[crafttrack] sample evaluation customer notification failed', err)
+    return 'FAILED'
+  }
+}
+
 /** Retries one failed sample notification by re-running the matching sender:
  * the idempotency key takes over the existing FAILED row (same id and history)
  * and skips it if it was already sent. */
@@ -253,6 +282,11 @@ export async function retrySampleNotification(notificationId: string, deps: { db
     if (!ev?.outcome) return { status: 400, body: { ok: false, error: 'No evaluation recorded for this sample.' } }
     const states = await notifyAdminsOfSampleEvaluation({ sampleOrderId: n.sampleOrderId, decision: ev.outcome as SampleDecision, rating: ev.evaluation?.rating }, { db })
     state = states.includes('FAILED') ? 'FAILED' : 'SENT'
+  }
+  else if (n.type === 'EVALUATION_SUBMITTED_CUSTOMER') {
+    const ev = await db.sampleOrder.findUnique({ where: { id: n.sampleOrderId }, select: { outcome: true } })
+    if (!ev?.outcome) return { status: 400, body: { ok: false, error: 'No evaluation recorded for this sample.' } }
+    state = await notifyCustomerOfSampleEvaluation({ sampleOrderId: n.sampleOrderId, decision: ev.outcome as SampleDecision }, { db })
   } else return { status: 400, body: { ok: false, error: 'This notification cannot be retried.' } }
 
   if (state === 'SENT') return { status: 200, body: { ok: true } }

@@ -47,6 +47,7 @@ export const adminSampleUrl = (sampleId: string) => `${getCraftTrackBaseUrl()}/a
 export const sampleUpdateSubject = (sampleNumber: string, title: string) => `Sample update — ${sampleNumber}: ${title}`
 export const sampleDispatchedSubject = (dispatchReference: string) => `Your samples have been dispatched — ${dispatchReference}`
 export const sampleEvaluationRequestSubject = (sampleNumber: string) => `Please review your sample — ${sampleNumber}`
+export const sampleEvaluationCustomerSubject = (sampleNumber: string) => `We received your decision — ${sampleNumber}`
 export const sampleEvaluationAdminSubject = (sampleNumber: string) => `Sample evaluation received — ${sampleNumber}`
 
 export async function sendSampleUpdateEmail(input: {
@@ -154,5 +155,24 @@ export async function sendSampleEvaluationAdminEmail(input: {
       'Review in CraftTrack Admin',
       { footer: false },
     ),
+  })
+}
+
+/** Confirmation to the customer after they submit their decision. Decision only: no rating, feedback or internal data. */
+export async function sendSampleEvaluationCustomerEmail(input: {
+  customerName: string
+  customerEmail: string
+  sampleNumber: string
+  decision: SampleDecision
+}): Promise<void> {
+  const url = customerSampleUrl(input.sampleNumber)
+  const label = SAMPLE_DECISION_LABELS[input.decision]
+  const line = `Thank you, ${input.customerName}. We have recorded your decision on sample ${input.sampleNumber}: ${label}.`
+  const follow = 'This decision is final. Our team has been notified and will be in touch if anything further is needed.'
+  await sendCraftTrackEmail({
+    to: input.customerEmail,
+    subject: sampleEvaluationCustomerSubject(input.sampleNumber),
+    text: `${input.sampleNumber}\n\n${line}\n${follow}\n\nView your sample: ${url}\n${LOGIN_NOTE}\n\n${FOOTER_TEXT}`,
+    html: layout('We received your decision', `Sample ${input.sampleNumber}`, p(line) + p(follow), url, 'View your sample', { loginNote: true }),
   })
 }

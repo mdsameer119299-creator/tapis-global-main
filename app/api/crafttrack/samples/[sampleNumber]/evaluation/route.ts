@@ -1,7 +1,7 @@
 import { NextResponse } from 'next/server'
 import { customerGate, failureResponse, parseJson } from '@/lib/crafttrack/samples/route-helpers'
 import { submitSampleEvaluation } from '@/lib/crafttrack/samples/sample-evaluation'
-import { notifyAdminsOfSampleEvaluation } from '@/lib/crafttrack/samples/sample-notifications'
+import { notifyAdminsOfSampleEvaluation, notifyCustomerOfSampleEvaluation } from '@/lib/crafttrack/samples/sample-notifications'
 import { sampleEvaluationSchema } from '@/lib/crafttrack/validation/sample'
 import { checkLoginRateLimit, recordFailedLoginAttempt } from '@/lib/crafttrack/login-rate-limit'
 
@@ -26,6 +26,8 @@ export async function POST(request: Request, props: { params: Promise<{ sampleNu
 
   const result = await submitSampleEvaluation({ sampleOrderId: sample.id, customerId: gate.customerId, ...parsed.data })
   if (!result.ok) { recordFailedLoginAttempt(limitKey); return failureResponse(result) }
+  // Both senders never throw and log failures for retry; the stored decision is already final.
   await notifyAdminsOfSampleEvaluation({ sampleOrderId: sample.id, decision: result.decision, rating: result.rating })
+  await notifyCustomerOfSampleEvaluation({ sampleOrderId: sample.id, decision: result.decision })
   return NextResponse.json({ ok: true })
 }
