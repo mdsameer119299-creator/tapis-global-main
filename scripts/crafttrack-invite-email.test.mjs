@@ -83,7 +83,7 @@ const baseInput = {
   ok('includes the exact secure setup link (text)', c?.body.text.includes(LINK))
   ok('includes the exact secure setup link (html)', c?.body.html.includes(`href="${LINK}"`))
   ok('keeps the 24-hour expiry notice', c?.body.text.includes('expires in 24 hours') && c?.body.html.includes('expires in 24 hours'))
-  ok('setup copy says "Set up your login"', c?.body.text.startsWith('Set up your login'))
+  ok('setup copy uses the CraftTrack™ account wording', c?.body.text.startsWith('Set up your CraftTrack™ account'))
 }
 
 // ── Existing-password customers get reset copy, same link ─────────────────
