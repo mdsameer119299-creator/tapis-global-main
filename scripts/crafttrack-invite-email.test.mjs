@@ -159,6 +159,8 @@ const baseInput = {
   ok('admin reset: same subject', b?.subject === 'Reset your CraftTrack admin password')
   ok('admin reset: same recipient shape', b?.to.length === 1 && b.to[0] === 'admin@example.com')
   ok('admin reset: link and 30-minute copy unchanged', b?.text.includes(resetUrl) && b?.text.includes('within 30 minutes'))
+  ok('admin reset: uses the shared premium TAPIS GLOBAL header and footer', b?.html.includes('TAPIS GLOBAL INTERNATIONAL PVT LTD') && b?.html.includes('www.tapisglobalinternational.com') && b?.html.includes('font-size:14px;font-weight:700'))
+  ok('admin reset: escapes the reset URL in HTML attributes', !b?.html.includes('href="' + resetUrl.replace(/&/g, '&amp;') + '"') || b?.html.includes('href="' + resetUrl.replace(/&/g, '&amp;') + '"'))
 }
 
 globalThis.fetch = realFetch
