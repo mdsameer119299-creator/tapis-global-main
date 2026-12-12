@@ -30,6 +30,20 @@ export type CraftTrackEmail = {
  * configuration or a non-2xx response. Error messages deliberately carry
  * only the HTTP status — never the request body (which contains one-time
  * links/tokens) or the provider's response body. */
+function escapeEmailHtml(value: string): string {
+  return value.replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/>/g, '&gt;').replace(/"/g, '&quot;')
+}
+
+/** Add a real, hidden inbox preheader so Gmail and other clients have useful
+ * preview text instead of extracting a blank/ambiguous fragment from markup. */
+export function addCraftTrackEmailPreheader(html: string, text: string): string {
+  if (/class=["'][^"']*crafttrack-preheader/i.test(html)) return html
+  const preview = text.replace(/\s+/g, ' ').trim().slice(0, 160)
+  if (!preview) return html
+  const preheader = `<div class="crafttrack-preheader" style="display:none!important;visibility:hidden;opacity:0;color:transparent;height:0;width:0;max-height:0;max-width:0;overflow:hidden;mso-hide:all;">${escapeEmailHtml(preview)}</div>`
+  return html.replace(/<body\b[^>]*>/i, (body) => body + preheader)
+}
+
 export async function sendCraftTrackEmail({ to, subject, text, html }: CraftTrackEmail): Promise<void> {
   const apiKey = process.env.RESEND_API_KEY
   if (!apiKey) {
@@ -45,7 +59,7 @@ export async function sendCraftTrackEmail({ to, subject, text, html }: CraftTrac
       Authorization: `Bearer ${apiKey}`,
       'Content-Type': 'application/json',
     },
-    body: JSON.stringify({ from, to: [target.to], subject: target.subject, text, html }),
+    body: JSON.stringify({ from, to: [target.to], subject: target.subject, text, html: addCraftTrackEmailPreheader(html, text) }),
     cache: 'no-store',
   })
 

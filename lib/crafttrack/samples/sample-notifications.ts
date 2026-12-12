@@ -106,7 +106,7 @@ export async function notifySampleWelcome(input: { sampleOrderId: string; resend
     const db = await getDb(deps.db)
     const s = await db.sampleOrder.findUnique({
       where: { id: input.sampleOrderId },
-      select: { id: true, customer: { select: { id: true, name: true, email: true, passwordHash: true } } },
+      select: { id: true, sampleNumber: true, customer: { select: { id: true, name: true, email: true, passwordHash: true } } },
     })
     if (!s) return 'FAILED'
     if (s.customer.passwordHash) return 'SKIPPED'
@@ -117,8 +117,10 @@ export async function notifySampleWelcome(input: { sampleOrderId: string; resend
       type: 'CUSTOMER_WELCOME',
       recipientEmail: s.customer.email,
       idempotencyKey: input.idempotencyKey ?? (input.resend ? `sample-welcome:${s.id}:manual:${Date.now()}` : `sample-welcome:${s.id}`),
-      subject: 'Welcome to TAPIS GLOBAL CraftTrack',
-      send: () => sendWelcomeEmail({ customerName: s.customer.name, customerEmail: s.customer.email, setupUrl }),
+      subject: input.resend
+        ? `Your CraftTrack welcome link has been resent — ${s.sampleNumber}`
+        : `Welcome to TAPIS GLOBAL CraftTrack™ — ${s.sampleNumber}`,
+      send: () => sendWelcomeEmail({ customerName: s.customer.name, customerEmail: s.customer.email, setupUrl, sampleNumber: s.sampleNumber, resent: !!input.resend }),
     }, { db })
   } catch (err) {
     console.error('[crafttrack] sample welcome notification failed', err)

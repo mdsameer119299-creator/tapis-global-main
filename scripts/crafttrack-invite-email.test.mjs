@@ -54,7 +54,7 @@ function captureConsole() {
   return { lines, restore() { Object.assign(console, realConsole) } }
 }
 
-const { sendPasswordSetupEmail } = jiti('../lib/crafttrack/notification-email.ts')
+const { sendPasswordSetupEmail, sendWelcomeEmail } = jiti('../lib/crafttrack/notification-email.ts')
 const { sendAdminPasswordResetEmail } = jiti('../lib/crafttrack/admin-password-reset-email.ts')
 
 const baseInput = {
@@ -83,6 +83,7 @@ const baseInput = {
   ok('includes the exact secure setup link (text)', c?.body.text.includes(LINK))
   ok('includes the exact secure setup link (html)', c?.body.html.includes(`href="${LINK}"`))
   ok('keeps the 24-hour expiry notice', c?.body.text.includes('expires in 24 hours') && c?.body.html.includes('expires in 24 hours'))
+  ok('adds hidden inbox preheader text', c?.body.html.includes('class="crafttrack-preheader"') && c?.body.html.includes('Set up your CraftTrack'))
   ok('setup copy uses the CraftTrack™ account wording', c?.body.text.startsWith('Set up your CraftTrack™ account'))
 }
 
@@ -145,6 +146,16 @@ const baseInput = {
   let err = null
   try { await sendPasswordSetupEmail(baseInput) } catch (e) { err = e }
   ok('a network failure is surfaced, not swallowed', err instanceof Error && err.message === 'fetch failed')
+}
+
+// ── Welcome messages use distinct subjects to avoid Gmail collapsing resends ──
+{
+  resetEnv()
+  const calls = stubFetch(() => new Response('{}', { status: 200 }))
+  await sendWelcomeEmail({ customerName: 'Sarah', customerEmail: 'customer@example.com', setupUrl: LINK, sampleNumber: 'TGI-SMP-2026-0001' })
+  ok('welcome subject identifies the sample', calls[0]?.body.subject === 'Welcome to TAPIS GLOBAL CraftTrack™ — TGI-SMP-2026-0001')
+  await sendWelcomeEmail({ customerName: 'Sarah', customerEmail: 'customer@example.com', setupUrl: LINK, sampleNumber: 'TGI-SMP-2026-0001', resent: true })
+  ok('manual resend gets a distinct subject', calls[1]?.body.subject === 'Your CraftTrack welcome link has been resent — TGI-SMP-2026-0001')
 }
 
 // ── Admin password reset still uses the same sender, unchanged payload ────
