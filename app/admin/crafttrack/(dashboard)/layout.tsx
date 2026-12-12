@@ -25,28 +25,28 @@ export default async function CraftTrackAdminLayout({ children }: { children: Re
   return (
     <div className="min-h-screen bg-ivory font-body">
       <header className="border-b border-ivory-k bg-white">
-        <div className="max-w-6xl mx-auto px-6 h-16 flex items-center justify-between">
-          <Link href="/admin/crafttrack" className="font-display text-lg text-ink">
+        <div className="max-w-6xl mx-auto px-4 sm:px-6 min-h-16 py-2 flex flex-wrap items-center justify-between gap-x-4 gap-y-1">
+          <Link href="/admin/crafttrack" className="font-display text-lg text-ink inline-flex min-h-[44px] items-center">
             CraftTrack<span className="text-gold">™</span> Admin
           </Link>
-          <nav className="flex items-center gap-6 text-sm">
-            <Link href="/admin/crafttrack" className="text-ink-s hover:text-ink">
+          <nav className="flex flex-wrap items-center gap-x-5 gap-y-1 text-sm">
+            <Link href="/admin/crafttrack" className="text-ink-s hover:text-ink inline-flex min-h-[44px] items-center">
               Orders
             </Link>
-            <Link href="/admin/crafttrack/customers" className="text-ink-s hover:text-ink">
+            <Link href="/admin/crafttrack/customers" className="text-ink-s hover:text-ink inline-flex min-h-[44px] items-center">
               Customers
             </Link>
             {isSamplesEnabled() && (
-              <Link href="/admin/crafttrack/samples" className="text-ink-s hover:text-ink">
+              <Link href="/admin/crafttrack/samples" className="text-ink-s hover:text-ink inline-flex min-h-[44px] items-center">
                 Samples
               </Link>
             )}
-            <span className="text-ink-m text-2xs">{session.email}</span>
+            <span className="text-ink-m text-2xs max-w-[12rem] sm:max-w-none truncate">{session.email}</span>
             <LogoutButton />
           </nav>
         </div>
       </header>
-      <main className="max-w-6xl mx-auto px-6 py-10">{children}</main>
+      <main className="max-w-6xl mx-auto px-4 sm:px-6 py-8 sm:py-10">{children}</main>
     </div>
   )
 }

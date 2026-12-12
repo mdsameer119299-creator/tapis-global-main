@@ -42,7 +42,7 @@ export default function SampleEvaluationForm({ sampleNumber, title, items }: { s
       </fieldset>
       <fieldset><legend className="text-2xs uppercase tracking-wide text-ink-m mb-1">Rating (optional)</legend>
         <div className="flex gap-1">{[1, 2, 3, 4, 5].map((n) => (
-          <button key={n} type="button" aria-pressed={rating === n} aria-label={`${n} star${n === 1 ? '' : 's'}`} onClick={() => setRating(rating === n ? null : n)} className={`h-9 w-9 rounded-sm border text-sm ${rating !== null && n <= rating ? 'bg-gold border-gold text-ink' : 'border-ivory-k text-ink-m'}`}>{n}</button>
+          <button key={n} type="button" aria-pressed={rating === n} aria-label={`${n} star${n === 1 ? '' : 's'}`} onClick={() => setRating(rating === n ? null : n)} className={`h-11 w-11 rounded-sm border text-sm ${rating !== null && n <= rating ? 'bg-gold border-gold text-ink' : 'border-ivory-k text-ink-m'}`}>{n}</button>
         ))}</div>
       </fieldset>
       <label className="grid gap-1 text-sm"><span className="text-2xs uppercase tracking-wide text-ink-m">Feedback (optional)</span>

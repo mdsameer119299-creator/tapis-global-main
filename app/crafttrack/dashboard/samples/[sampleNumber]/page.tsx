@@ -22,7 +22,7 @@ export default async function CustomerSamplePage(props: { params: Promise<{ samp
   return (
     <div className="px-6 py-14">
       <div className="max-w-3xl mx-auto">
-        <p className="mb-4 text-sm"><Link href="/crafttrack/dashboard/samples" className="underline underline-offset-4 text-ink-s">← Your samples</Link></p>
+        <p className="mb-2 text-sm"><Link href="/crafttrack/dashboard/samples" className="underline underline-offset-4 text-ink-s inline-flex min-h-[44px] items-center">← Your samples</Link></p>
         <h1 className="font-display text-2xl text-ink">{sample.sampleNumber}</h1>
         <p className="text-sm text-ink-m mb-8">{sample.workflowLabel}{sample.customerReference ? ` · Ref ${sample.customerReference}` : ''}</p>
 
@@ -82,10 +82,10 @@ export default async function CustomerSamplePage(props: { params: Promise<{ samp
                   <p className="text-ink-s mt-1">{d.items.map((l) => `${l.quantity} × ${l.name}`).join(', ')}</p>
                   <p className="text-ink-s mt-1">{d.courierName} · AWB {d.trackingNumber}</p>
                   <p className="text-2xs text-ink-m">Dispatched {fmt(d.dispatchedAt)}{d.expectedDeliveryAt ? ` · expected ${fmt(d.expectedDeliveryAt)}` : ''}</p>
-                  {d.trackingUrl && <p className="mt-1"><a href={d.trackingUrl} target="_blank" rel="noopener noreferrer" className="underline underline-offset-4">Track this parcel</a></p>}
+                  {d.trackingUrl && <p className="mt-1"><a href={d.trackingUrl} target="_blank" rel="noopener noreferrer" className="underline underline-offset-4 inline-flex min-h-[44px] items-center">Track this parcel</a></p>}
                   {d.note && <p className="text-xs text-ink-s mt-1">{d.note}</p>}
                   {d.documents.length > 0 && <div className="flex flex-wrap gap-3 mt-3">{d.documents.map((doc) => (
-                    <a key={doc.id} href={`/api/crafttrack/sample-media/${doc.id}`} target="_blank" rel="noopener noreferrer" className="text-xs underline underline-offset-4">{doc.caption ?? 'Courier receipt'}</a>
+                    <a key={doc.id} href={`/api/crafttrack/sample-media/${doc.id}`} target="_blank" rel="noopener noreferrer" className="text-xs underline underline-offset-4 inline-flex min-h-[44px] items-center">{doc.caption ?? 'Courier receipt'}</a>
                   ))}</div>}
                 </li>
               ))}
