@@ -557,6 +557,33 @@ test('simultaneous identical sends deliver exactly once', async () => {
   assert.equal(sends, 1)
 })
 
+test('customer receives one logged email for each successful sample stage transition', async () => {
+  const fake = makeFakeDb()
+  const { sample } = await newSample(fake)
+  const previousFetch = globalThis.fetch
+  const previousKey = process.env.RESEND_API_KEY
+  const previousBase = process.env.CRAFTTRACK_BASE_URL
+  const requests = []
+  process.env.RESEND_API_KEY = 're_fake_test_key'
+  process.env.CRAFTTRACK_BASE_URL = 'https://preview.example.test'
+  globalThis.fetch = async (_url, init) => {
+    requests.push(JSON.parse(init.body))
+    return new Response(JSON.stringify({ id: 'email-test' }), { status: 200 })
+  }
+  try {
+    assert.equal(await NT.notifySampleStageChanged({ sampleOrderId: sample.id, toStage: 'PREPARATION' }, { db: fake.db }), 'SENT')
+    assert.equal(await NT.notifySampleStageChanged({ sampleOrderId: sample.id, toStage: 'PREPARATION' }, { db: fake.db }), 'SKIPPED')
+    assert.equal(fake.tables.notifications.length, 1)
+    assert.equal(fake.tables.notifications[0].type, 'STAGE_CHANGED')
+    assert.equal(fake.tables.notifications[0].status, 'SENT')
+    assert.match(requests[0].subject, /PREPARATION|Preparation/i)
+  } finally {
+    globalThis.fetch = previousFetch
+    if (previousKey === undefined) delete process.env.RESEND_API_KEY; else process.env.RESEND_API_KEY = previousKey
+    if (previousBase === undefined) delete process.env.CRAFTTRACK_BASE_URL; else process.env.CRAFTTRACK_BASE_URL = previousBase
+  }
+})
+
 // ── flag, wording, separation and security source guards ─────────────────────
 test('the feature flag is off unless exactly "true"', () => {
   for (const v of [undefined, '', 'false', '1', 'TRUE', 'yes']) assert.equal(F.isSamplesEnabled({ CRAFTTRACK_SAMPLES_ENABLED: v }), false, String(v))
