@@ -20,14 +20,17 @@ datasource db {
 }
 
 model Customer {
-  id           String   @id @default(cuid())
+  id           String        @id @default(cuid())
   name         String
-  email        String   @unique
+  email        String        @unique
   /// Null until the customer sets up email+password login. Order-lookup
   /// mode (order number + email) never requires this to be set.
   passwordHash String?
-  createdAt    DateTime @default(now())
+  createdAt    DateTime      @default(now())
   orders       Order[]
+  /// Sample Tracking (separate from bulk orders). Prisma-only relation field —
+  /// adds no column to crafttrack_customers.
+  sampleOrders SampleOrder[]
 
   @@map("crafttrack_customers")
 }
@@ -415,4 +418,251 @@ model AdminPasswordResetToken {
   @@index([adminId])
   @@index([expiresAt])
   @@map("crafttrack_admin_password_reset_tokens")
+}
+
+// ─────────────────────────────────────────────────────────────────────────────
+// Sample Tracking — a workflow separate from bulk Production Tracking.
+//
+// Nothing here references Order, Journey, JourneyStage, ProductionUpdate or
+// Notification, and no existing table is altered. The six stages are a fixed
+// enum (not a template): a sample journey is always these six steps.
+// There is deliberately NO revision / re-work concept anywhere: the customer's
+// final decision is APPROVED or NOT_APPROVED, once.
+// ─────────────────────────────────────────────────────────────────────────────
+
+enum SampleStageKey {
+  ORDER_RECEIVED
+  PREPARATION
+  QUALITY_CHECK
+  READY_FOR_DISPATCH
+  DISPATCHED
+  CLIENT_EVALUATION
+}
+
+enum SampleStageStatus {
+  PENDING
+  IN_PROGRESS
+  COMPLETE
+}
+
+enum SampleQualityResult {
+  PASS
+  FAIL
+}
+
+/// The customer's final decision. Exactly two values — by design there is no
+/// "request revision" option.
+enum SampleEvaluationDecision {
+  APPROVED
+  NOT_APPROVED
+}
+
+enum SampleEventType {
+  SAMPLE_CREATED
+  STAGE_ADVANCED
+  UPDATE_PUBLISHED
+  QUALITY_CHECK_RECORDED
+  DISPATCH_RECORDED
+  EVALUATION_SUBMITTED
+}
+
+enum SampleNotificationType {
+  UPDATE_PUBLISHED
+  DISPATCHED
+  EVALUATION_REQUESTED
+  EVALUATION_SUBMITTED_ADMIN
+}
+
+enum SampleNotificationStatus {
+  PENDING
+  SENT
+  FAILED
+}
+
+model SampleOrder {
+  id           String   @id @default(cuid())
+  /// Human-facing number, e.g. TGI-SMP-2026-0001. Allocated from
+  /// SampleNumberSequence inside the creation transaction — never user-supplied.
+  sampleNumber String   @unique
+  customerId   String
+  /// RESTRICT: a customer with sample history cannot be deleted out from
+  /// under it (unlike bulk orders, which cascade).
+  customer     Customer @relation(fields: [customerId], references: [id], onDelete: Restrict)
+
+  productName        String
+  productSlug        String?
+  category           String?
+  size               String?
+  quantity           Int     @default(1)
+  material           String?
+  colour             String?
+  designReference    String?
+  specificationNotes String?
+
+  currentStage SampleStageKey            @default(ORDER_RECEIVED)
+  /// Set when the customer submits the final evaluation (either decision).
+  closedAt     DateTime?
+  outcome      SampleEvaluationDecision?
+
+  createdAt DateTime @default(now())
+  updatedAt DateTime @updatedAt
+
+  stages        SampleStage[]
+  updates       SampleUpdate[]
+  qualityChecks SampleQualityCheck[]
+  dispatch      SampleDispatch?
+  evaluation    SampleEvaluation?
+  events        SampleEvent[]
+  notifications SampleNotification[]
+
+  @@index([customerId])
+  @@index([currentStage])
+  @@map("crafttrack_sample_orders")
+}
+
+/// Allocates TGI-SMP-YYYY-NNNN numbers: one row per year, bumped by a single
+/// atomic INSERT .. ON CONFLICT DO UPDATE inside the creation transaction.
+/// Independent of bulk order numbers.
+model SampleNumberSequence {
+  year      Int @id
+  lastValue Int @default(0)
+
+  @@map("crafttrack_sample_number_sequences")
+}
+
+model SampleStage {
+  id            String            @id @default(cuid())
+  sampleOrderId String
+  sampleOrder   SampleOrder       @relation(fields: [sampleOrderId], references: [id], onDelete: Cascade)
+  stage         SampleStageKey
+  sequence      Int
+  status        SampleStageStatus @default(PENDING)
+  startedAt     DateTime?
+  completedAt   DateTime?
+
+  @@unique([sampleOrderId, stage])
+  @@index([sampleOrderId])
+  @@map("crafttrack_sample_stages")
+}
+
+model SampleUpdate {
+  id            String         @id @default(cuid())
+  sampleOrderId String
+  sampleOrder   SampleOrder    @relation(fields: [sampleOrderId], references: [id], onDelete: Cascade)
+  stage         SampleStageKey
+  title         String
+  body          String
+  occurredAt    DateTime       @default(now())
+  /// Null = draft (admin only). Customers only ever see published updates.
+  publishedAt   DateTime?
+  publishedBy   String?
+  createdAt     DateTime       @default(now())
+  updatedAt     DateTime       @updatedAt
+
+  media         SampleMedia[]
+  notifications SampleNotification[]
+
+  @@index([sampleOrderId, publishedAt])
+  @@map("crafttrack_sample_updates")
+}
+
+model SampleMedia {
+  id          String       @id @default(cuid())
+  updateId    String
+  update      SampleUpdate @relation(fields: [updateId], references: [id], onDelete: Cascade)
+  /// Path inside the private media store (see lib/crafttrack/media-storage.ts).
+  blobPath    String
+  caption     String?
+  sortOrder   Int          @default(0)
+  isPublished Boolean      @default(false)
+  uploadedBy  String?
+  uploadedAt  DateTime     @default(now())
+
+  @@index([updateId])
+  @@map("crafttrack_sample_media")
+}
+
+/// Internal only — never selected by any customer-facing query.
+model SampleQualityCheck {
+  id            String              @id @default(cuid())
+  sampleOrderId String
+  sampleOrder   SampleOrder         @relation(fields: [sampleOrderId], references: [id], onDelete: Cascade)
+  result        SampleQualityResult
+  dimensionsOk  Boolean
+  colourOk      Boolean
+  finishOk      Boolean
+  packagingOk   Boolean
+  notes         String?
+  checkedBy     String
+  checkedAt     DateTime            @default(now())
+
+  @@index([sampleOrderId, checkedAt])
+  @@map("crafttrack_sample_quality_checks")
+}
+
+model SampleDispatch {
+  id                String      @id @default(cuid())
+  sampleOrderId     String      @unique
+  sampleOrder       SampleOrder @relation(fields: [sampleOrderId], references: [id], onDelete: Cascade)
+  courierName       String
+  trackingNumber    String
+  trackingUrl       String?
+  dispatchedAt      DateTime
+  estimatedDelivery DateTime?
+  /// Shown to the customer once the sample is Dispatched.
+  customerNote      String?
+  recordedBy        String
+  updatedAt         DateTime    @updatedAt
+
+  @@map("crafttrack_sample_dispatches")
+}
+
+model SampleEvaluation {
+  id                    String                   @id @default(cuid())
+  sampleOrderId         String                   @unique
+  sampleOrder           SampleOrder              @relation(fields: [sampleOrderId], references: [id], onDelete: Cascade)
+  decision              SampleEvaluationDecision
+  /// Optional 1-5 stars (CHECK constraint in the migration).
+  rating                Int?
+  feedback              String?
+  submittedByCustomerId String
+  submittedAt           DateTime                 @default(now())
+
+  @@map("crafttrack_sample_evaluations")
+}
+
+model SampleEvent {
+  id                String          @id @default(cuid())
+  sampleOrderId     String
+  sampleOrder       SampleOrder     @relation(fields: [sampleOrderId], references: [id], onDelete: Cascade)
+  type              SampleEventType
+  summary           String?
+  fromStage         SampleStageKey?
+  toStage           SampleStageKey?
+  visibleToCustomer Boolean         @default(false)
+  /// Admin email, customer email, or "system".
+  actor             String
+  occurredAt        DateTime        @default(now())
+
+  @@index([sampleOrderId, occurredAt])
+  @@map("crafttrack_sample_events")
+}
+
+model SampleNotification {
+  id             String                   @id @default(cuid())
+  sampleOrderId  String
+  sampleOrder    SampleOrder              @relation(fields: [sampleOrderId], references: [id], onDelete: Cascade)
+  updateId       String?
+  update         SampleUpdate?            @relation(fields: [updateId], references: [id], onDelete: SetNull)
+  type           SampleNotificationType
+  recipientEmail String
+  subject        String
+  idempotencyKey String                   @unique
+  status         SampleNotificationStatus @default(PENDING)
+  errorMessage   String?
+  sentAt         DateTime                 @default(now())
+
+  @@index([sampleOrderId])
+  @@index([updateId])
+  @@map("crafttrack_sample_notifications")
 }
