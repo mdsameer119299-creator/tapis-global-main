@@ -56,6 +56,7 @@ function captureConsole() {
 
 const { sendPasswordSetupEmail, sendWelcomeEmail } = jiti('../lib/crafttrack/notification-email.ts')
 const { sendAdminPasswordResetEmail } = jiti('../lib/crafttrack/admin-password-reset-email.ts')
+const { applyCraftTrackFooterTypography } = jiti('../lib/crafttrack/resend-email.ts')
 
 const baseInput = {
   customerName: 'Sarah Al Maktoum',
@@ -83,7 +84,8 @@ const baseInput = {
   ok('includes the exact secure setup link (text)', c?.body.text.includes(LINK))
   ok('includes the exact secure setup link (html)', c?.body.html.includes(`href="${LINK}"`))
   ok('keeps the 24-hour expiry notice', c?.body.text.includes('expires in 24 hours') && c?.body.html.includes('expires in 24 hours'))
-  ok('adds hidden inbox preheader text', c?.body.html.includes('class="crafttrack-preheader"') && c?.body.html.includes('Set up your CraftTrack'))
+  ok('does not inject hidden markup that Gmail may collapse', !c?.body.html.includes('crafttrack-preheader'))
+  ok('renders website footer in larger premium type', c?.body.html.includes('font-size:16px;font-weight:700;letter-spacing:.2px;line-height:1.6;'))
   ok('setup copy uses the CraftTrack™ account wording', c?.body.text.startsWith('Set up your CraftTrack™ account'))
 }
 
@@ -148,6 +150,15 @@ const baseInput = {
   ok('a network failure is surfaced, not swallowed', err instanceof Error && err.message === 'fetch failed')
 }
 
+// ── Shared footer typography is enlarged and remains high contrast ─────────
+{
+  const html = '<div style="font-size:14px;font-weight:700;letter-spacing:.45px;line-height:1.5;color:#2A1D16;">TAPIS GLOBAL INTERNATIONAL PVT LTD</div><a href="https://www.tapisglobalinternational.com" style="color:#80601F;text-decoration:none;font-size:13px;font-weight:600;letter-spacing:.25px;line-height:1.7;">www.tapisglobalinternational.com</a><div style="font-size:11px;font-weight:600;letter-spacing:1.6px;color:#8A7659;line-height:1.6;">CRAFTTRACK</div>'
+  const result = applyCraftTrackFooterTypography(html)
+  ok('enlarges company legal name', result.includes('font-size:15px;font-weight:700'))
+  ok('enlarges website link to 16px bold', result.includes('font-size:16px;font-weight:700'))
+  ok('improves CraftTrack footer label contrast and size', result.includes('font-size:12px;font-weight:700') && result.includes('color:#756044'))
+}
+
 // ── Welcome messages use distinct subjects to avoid Gmail collapsing resends ──
 {
   resetEnv()
@@ -170,7 +181,7 @@ const baseInput = {
   ok('admin reset: same subject', b?.subject === 'Reset your CraftTrack admin password')
   ok('admin reset: same recipient shape', b?.to.length === 1 && b.to[0] === 'admin@example.com')
   ok('admin reset: link and 30-minute copy unchanged', b?.text.includes(resetUrl) && b?.text.includes('within 30 minutes'))
-  ok('admin reset: uses the shared premium TAPIS GLOBAL header and footer', b?.html.includes('TAPIS GLOBAL INTERNATIONAL PVT LTD') && b?.html.includes('www.tapisglobalinternational.com') && b?.html.includes('font-size:14px;font-weight:700'))
+  ok('admin reset: uses the shared premium TAPIS GLOBAL header and footer', b?.html.includes('TAPIS GLOBAL INTERNATIONAL PVT LTD') && b?.html.includes('www.tapisglobalinternational.com') && b?.html.includes('font-size:15px;font-weight:700'))
   ok('admin reset: HTML uses the secure reset URL', b?.html.includes('href="' + resetUrl + '"'))
   const unsafeUrl = 'https://www.tapisglobalinternational.com/reset?a=1&b=" onmouseover="alert(1)'
   await sendAdminPasswordResetEmail({ to: 'admin@example.com', resetUrl: unsafeUrl })
