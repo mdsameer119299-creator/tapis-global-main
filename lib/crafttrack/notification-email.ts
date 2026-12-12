@@ -110,12 +110,16 @@ type WelcomeEmailInput = {
   customerName: string
   customerEmail: string
   setupUrl: string
+  sampleNumber?: string
+  resent?: boolean
 }
 
 export async function sendWelcomeEmail(input: WelcomeEmailInput): Promise<void> {
   const name = escapeHtml(input.customerName)
   const url = escapeHtml(input.setupUrl)
-  const subject = 'Welcome to TAPIS GLOBAL CraftTrack™'
+  const subject = input.resent
+    ? `Your CraftTrack welcome link has been resent — ${input.sampleNumber ?? 'TAPIS GLOBAL'}`
+    : `Welcome to TAPIS GLOBAL CraftTrack™${input.sampleNumber ? ` — ${input.sampleNumber}` : ''}`
   const text = `Dear ${input.customerName},
 
 Welcome to TAPIS GLOBAL CraftTrack™ — your private window into the making of your order.
