@@ -499,6 +499,7 @@ enum SampleEventType {
 }
 
 enum SampleNotificationType {
+  CUSTOMER_WELCOME
   UPDATE_PUBLISHED
   DISPATCHED
   EVALUATION_REQUESTED
