@@ -20,18 +20,21 @@ const FOOTER_TEXT = `Questions? Write to us at ${SAMPLE_HELP_EMAIL}.\nTAPIS GLOB
 function layout(heading: string, intro: string, bodyHtml: string, ctaUrl: string, ctaLabel: string, opts: { loginNote?: boolean; footer?: boolean } = {}): string {
   return `<!DOCTYPE html>
 <html><body style="margin:0;padding:0;font-family:Georgia,'Times New Roman',serif;background:#F8F4EE;">
-  <div style="max-width:480px;margin:0 auto;padding:32px 20px;">
+  <div style="max-width:560px;margin:0 auto;padding:32px 18px;">
     <div style="background:#fff;border:1px solid #E0D3BC;">
       <div style="background:#1A1310;padding:26px;text-align:center;"><div style="font-family:Georgia,serif;font-size:20px;letter-spacing:1px;color:#C09B4A;">TAPIS GLOBAL</div><div style="font-family:Georgia,serif;font-size:11px;letter-spacing:3px;color:#EDD99A;margin-top:5px;">CRAFTTRACK&trade;</div></div>
-      <div style="padding:28px;">
-        <p style="margin:0 0 10px;font-size:13px;color:#6B5545;">${esc(intro)}</p>
-        <h1 style="margin:0 0 16px;font-size:22px;font-weight:normal;color:#1A1310;">${esc(heading)}</h1>
+      <div style="padding:32px 30px;">
+        <p style="margin:0 0 10px;font-size:14px;line-height:1.6;color:#6B5545;">${esc(intro)}</p>
+        <h1 style="margin:0 0 16px;font-size:24px;line-height:1.3;font-weight:normal;color:#1A1310;">${esc(heading)}</h1>
         ${bodyHtml}
         <p style="text-align:center;margin:24px 0 0;"><a href="${esc(ctaUrl)}" style="display:inline-block;background:#1A1310;color:#EDD99A;padding:14px 28px;text-decoration:none;font-size:14px;">${esc(ctaLabel)}</a></p>
         ${opts.loginNote ? `<p style="margin:14px 0 0;text-align:center;font-size:12px;line-height:1.6;color:#6B5545;">${esc(LOGIN_NOTE)}</p>` : ''}
       </div>
-      ${opts.footer === false ? '' : `<div style="padding:16px 28px;border-top:1px solid #E0D3BC;background:#FBF8F3;text-align:center;font-size:12px;line-height:1.6;color:#6B5545;">
-        Questions? Write to us at <a href="mailto:${SAMPLE_HELP_EMAIL}" style="color:#896828;text-decoration:none;">${SAMPLE_HELP_EMAIL}</a>.<br/>TAPIS GLOBAL INTERNATIONAL PVT LTD<br/><a href="https://www.tapisglobalinternational.com" style="color:#896828;text-decoration:none;letter-spacing:.2px;">www.tapisglobalinternational.com</a><br/><span style="font-size:10px;letter-spacing:1px;color:#9A866F;">CRAFTTRACK&trade;</span>
+      ${opts.footer === false ? '' : `<div style="padding:22px 22px 24px;border-top:1px solid #E0D3BC;background:#FBF8F3;text-align:center;color:#2A1D16;">
+        <div style="font-size:12px;line-height:1.7;color:#6B5545;">Questions? Write to us at <a href="mailto:${SAMPLE_HELP_EMAIL}" style="color:#765515;text-decoration:none;font-weight:600;">${SAMPLE_HELP_EMAIL}</a>.</div>
+        <div style="margin-top:13px;font-size:14px;font-weight:700;letter-spacing:.45px;line-height:1.5;color:#2A1D16;">TAPIS GLOBAL INTERNATIONAL PVT LTD</div>
+        <div style="margin-top:6px;"><a href="https://www.tapisglobalinternational.com" style="color:#765515;text-decoration:none;font-size:13px;font-weight:600;letter-spacing:.25px;line-height:1.7;">www.tapisglobalinternational.com</a></div>
+        <div style="margin-top:6px;font-size:11px;font-weight:600;letter-spacing:1.6px;color:#806B4D;line-height:1.6;">CRAFTTRACK&trade;</div>
       </div>`}
     </div>
   </div>
