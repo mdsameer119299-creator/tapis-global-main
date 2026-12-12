@@ -658,3 +658,60 @@ test('the guarded dispatch statement enforces requested - dispatched >= n in its
   assert.match(D.GUARDED_DISPATCH_QUANTITY_SQL, /^UPDATE "crafttrack_sample_items" SET "quantityDispatched" = "quantityDispatched" \+ \$1/)
   assert.match(D.GUARDED_DISPATCH_QUANTITY_SQL, /WHERE "id" = \$2 AND "sampleOrderId" = \$3 AND "quantityDispatched" \+ \$1 <= "quantityRequested"$/)
 })
+
+// ── database-integrity revision (order isolation, stage workflow, notification timestamp) ──
+test('notification sentAt is recorded only on success: null while PENDING and after FAILED', async () => {
+  const fake = makeFakeDb(); const { sample } = await newSample(fake)
+  let seenWhilePending, failNext = true
+  const input = () => ({ sampleOrderId: sample.id, type: 'DISPATCHED', recipientEmail: 'c@x', idempotencyKey: 'k1', subject: 's', send: async () => {
+    seenWhilePending = { ...fake.tables.notifications[0] }
+    if (failNext) throw new Error('provider 401')
+  } })
+  assert.equal(await NT.sendLoggedSampleEmail(input(), { db: fake.db }), 'FAILED')
+  assert.equal(seenWhilePending.status, 'PENDING'); assert.equal(seenWhilePending.sentAt, null, 'no success timestamp while sending')
+  assert.equal(fake.tables.notifications[0].status, 'FAILED'); assert.equal(fake.tables.notifications[0].sentAt, null, 'no success timestamp after failure')
+  assert.ok(fake.tables.notifications[0].attemptedAt instanceof Date, 'the attempt is still timestamped')
+  failNext = false
+  assert.equal(await NT.sendLoggedSampleEmail(input(), { db: fake.db }), 'SENT')
+  assert.equal(fake.tables.notifications[0].status, 'SENT'); assert.ok(fake.tables.notifications[0].sentAt instanceof Date)
+})
+
+test('a PENDING notification is taken over by lease on attemptedAt (not sentAt)', async () => {
+  const fake = makeFakeDb(); const { sample } = await newSample(fake); let sends = 0
+  const input = { sampleOrderId: sample.id, type: 'DISPATCHED', recipientEmail: 'c@x', idempotencyKey: 'lease', subject: 's', send: async () => { sends++ } }
+  fake.tables.notifications.push({ id: 'n', sampleOrderId: sample.id, updateId: null, type: 'DISPATCHED', recipientEmail: 'c@x', subject: 's', idempotencyKey: 'lease', status: 'PENDING', errorMessage: null, sentAt: null, attemptedAt: new Date() })
+  assert.equal(await NT.sendLoggedSampleEmail(input, { db: fake.db }), 'SKIPPED', 'fresh lease is respected')
+  fake.tables.notifications[0].attemptedAt = new Date(Date.now() - 3600_000)
+  assert.equal(await NT.sendLoggedSampleEmail(input, { db: fake.db }), 'SENT', 'expired lease is taken over')
+  assert.equal(sends, 1)
+})
+
+test('stage rows carry the order workflow; dispatch lines carry the order id', async () => {
+  const fake = makeFakeDb()
+  const a = await newSample(fake); const b = await newSample(fake, { workflow: 'READY_DISPATCH' })
+  for (const [o, wf] of [[a, 'CUSTOMER_REQUEST'], [b, 'READY_DISPATCH']]) {
+    const rows = fake.tables.stages.filter((s) => s.sampleOrderId === o.sample.id)
+    assert.ok(rows.length > 0 && rows.every((s) => s.workflow === wf), wf)
+  }
+  const { sample, items } = await requestOrderReady(fake)
+  await dispatch(fake, sample.id, [{ sampleItemId: items[0].id, quantity: 1 }, { sampleItemId: items[1].id, quantity: 1 }])
+  assert.ok(fake.tables.dispatchItems.length === 2 && fake.tables.dispatchItems.every((l) => l.sampleOrderId === sample.id))
+})
+
+test('migration encodes order isolation, stage-workflow integrity and the notification rule', () => {
+  const sql = readFileSync(MIGRATION, 'utf8').replace(/--.*$/gm, '')
+  const fk = (name) => { const m = new RegExp(`ADD CONSTRAINT "${name}" (FOREIGN KEY[^;]+);`).exec(sql); assert.ok(m, name); return m[1].replace(/\s+/g, ' ') }
+  assert.match(fk('crafttrack_sample_dispatch_items_dispatchId_fkey'), /^FOREIGN KEY \("dispatchId","sampleOrderId"\) REFERENCES "crafttrack_sample_dispatches"\("id","sampleOrderId"\)/)
+  assert.match(fk('crafttrack_sample_dispatch_items_sampleItemId_fkey'), /^FOREIGN KEY \("sampleItemId","sampleOrderId"\) REFERENCES "crafttrack_sample_items"\("id","sampleOrderId"\) ON DELETE RESTRICT/)
+  assert.match(fk('crafttrack_sample_media_updateId_fkey'), /^FOREIGN KEY \("updateId","sampleOrderId"\) REFERENCES "crafttrack_sample_updates"\("id","sampleOrderId"\)/)
+  assert.match(fk('crafttrack_sample_media_sampleItemId_fkey'), /^FOREIGN KEY \("sampleItemId","sampleOrderId"\) REFERENCES "crafttrack_sample_items"\("id","sampleOrderId"\)/)
+  assert.match(fk('crafttrack_sample_media_dispatchId_fkey'), /^FOREIGN KEY \("dispatchId","sampleOrderId"\) REFERENCES "crafttrack_sample_dispatches"\("id","sampleOrderId"\)/)
+  assert.match(fk('crafttrack_sample_stages_sampleOrderId_fkey'), /^FOREIGN KEY \("sampleOrderId","workflow"\) REFERENCES "crafttrack_sample_orders"\("id","workflow"\)/)
+  for (const t of ['items', 'updates', 'dispatches']) assert.match(sql, new RegExp(`CREATE UNIQUE INDEX "crafttrack_sample_${t}_id_sampleOrderId_key" ON "crafttrack_sample_${t}"\\("id","sampleOrderId"\\)`))
+  assert.match(sql, /"crafttrack_sample_stages_workflow_stage_check"/)
+  assert.match(sql, /"sentAt" TIMESTAMP\(3\),/); assert.ok(!/"sentAt" TIMESTAMP\(3\) NOT NULL/.test(sql))
+  assert.match(sql, /CHECK \(\("status" = 'SENT'\) = \("sentAt" IS NOT NULL\)\)/)
+  // still additive and still touches only new sample objects
+  assert.ok(!/\b(DROP|TRUNCATE|DELETE\s+FROM|INSERT\s+INTO|ADD\s+COLUMN|GRANT)\b/i.test(sql))
+  for (const m of sql.matchAll(/ALTER TABLE "([a-z_]+)"/g)) assert.match(m[1], /^crafttrack_sample_/)
+})

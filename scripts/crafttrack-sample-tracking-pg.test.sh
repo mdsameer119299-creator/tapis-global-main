@@ -67,6 +67,7 @@ BEFORE_COUNTS="$(q -c "$COUNTS_SQL")"; BEFORE_SCHEMA="$(q -c "$SCHEMA_SQL")"
 eq "production tracking row counts unchanged" "$(q -c "$COUNTS_SQL")" "$BEFORE_COUNTS"
 eq "production tracking table/column definitions unchanged" "$(q -c "$SCHEMA_SQL")" "$BEFORE_SCHEMA"
 eq "12 sample tables created" "$(q -c "SELECT count(*) FROM pg_tables WHERE schemaname='public' AND tablename LIKE 'crafttrack_sample_%'")" "12"
+eq "composite order-isolation keys + composite unique targets exist (5 FKs, 3 unique indexes)" "$(q -c "SELECT (SELECT count(*) FROM pg_constraint WHERE contype='f' AND conname IN ('crafttrack_sample_dispatch_items_dispatchId_fkey','crafttrack_sample_dispatch_items_sampleItemId_fkey','crafttrack_sample_media_updateId_fkey','crafttrack_sample_media_sampleItemId_fkey','crafttrack_sample_media_dispatchId_fkey' ) AND array_length(conkey,1)=2) || '/' || (SELECT count(*) FROM pg_indexes WHERE indexname IN ('crafttrack_sample_items_id_sampleOrderId_key','crafttrack_sample_updates_id_sampleOrderId_key','crafttrack_sample_dispatches_id_sampleOrderId_key')) ")" "5/3"
 eq "10 sample enums created" "$(q -c "SELECT count(*) FROM pg_type WHERE typtype='e' AND typname LIKE 'Sample%'")" "10"
 eq "decision enum is exactly APPROVED,NOT_APPROVED (no revision value)" "$(q -c "SELECT string_agg(enumlabel,',' ORDER BY enumsortorder) FROM pg_enum e JOIN pg_type t ON t.oid=e.enumtypid WHERE t.typname='SampleEvaluationDecision'")" "APPROVED,NOT_APPROVED"
 eq "no enum label anywhere mentions revision" "$(q -c "SELECT count(*) FROM pg_enum e JOIN pg_type t ON t.oid=e.enumtypid WHERE t.typname LIKE 'Sample%' AND enumlabel ILIKE '%revis%'")" "0"
@@ -91,7 +92,7 @@ INSERT INTO crafttrack_sample_orders (id,\"sampleNumber\",\"customerId\",workflo
  ('o2','TGI-SMP-2026-0002','c1','READY_DISPATCH','SAMPLES_BEING_SENT',now());
 INSERT INTO crafttrack_sample_items (id,\"sampleOrderId\",\"sampleType\",\"productName\",\"quantityRequested\",\"updatedAt\") VALUES
  ('i1','o1','HAND_TUFTED','Rug A',5,now()),('i2','o2','JUTE','Swatch',2,now());
-INSERT INTO crafttrack_sample_stages (id,\"sampleOrderId\",stage,sequence) VALUES ('s1','o1','ORDER_RECEIVED',1),('s2','o2','SAMPLES_BEING_SENT',1);
+INSERT INTO crafttrack_sample_stages (id,\"sampleOrderId\",workflow,stage,sequence) VALUES ('s1','o1','CUSTOMER_REQUEST','ORDER_RECEIVED',1),('s2','o2','READY_DISPATCH','SAMPLES_BEING_SENT',1);
 INSERT INTO crafttrack_sample_updates (id,\"sampleOrderId\",workflow,stage,title,body,\"updatedAt\") VALUES ('u1','o1','CUSTOMER_REQUEST','ORDER_RECEIVED','t','b',now());
 " >/dev/null && ok "synthetic sample data inserts (both workflows)" || bad "synthetic sample data inserts"
 
@@ -114,8 +115,8 @@ expect_err "ready-dispatch order cannot get a progress update even if labelled R
 expect_err "ready-dispatch order cannot get a quality check" "foreign key|workflow_check" "INSERT INTO crafttrack_sample_quality_checks (id,\"sampleOrderId\",result,\"checkedBy\") VALUES ('qx','o2','PASS','a')"
 q -c "INSERT INTO crafttrack_sample_quality_checks (id,\"sampleOrderId\",result,\"checkedBy\") VALUES ('q1','o1','PASS','a')" >/dev/null && ok "customer-request order accepts a quality check" || bad "customer-request quality check"
 expect_err "quality result must be PASS or FAIL" "invalid input value for enum" "INSERT INTO crafttrack_sample_quality_checks (id,\"sampleOrderId\",result,\"checkedBy\") VALUES ('q2','o1','MAYBE','a')"
-expect_err "the order's workflow cannot be changed once updates reference it" "foreign key|workflow_check" "UPDATE crafttrack_sample_orders SET workflow='READY_DISPATCH', \"currentStage\"='SAMPLES_BEING_SENT' WHERE id='o1'"
-expect_err "stage rows are unique per order" "unique|duplicate" "INSERT INTO crafttrack_sample_stages (id,\"sampleOrderId\",stage,sequence) VALUES ('s9','o1','ORDER_RECEIVED',1)"
+expect_err "the order's workflow cannot be changed once updates reference it" "foreign key|workflow_check|workflow_stage_check" "UPDATE crafttrack_sample_orders SET workflow='READY_DISPATCH', \"currentStage\"='SAMPLES_BEING_SENT' WHERE id='o1'"
+expect_err "stage rows are unique per order" "unique|duplicate" "INSERT INTO crafttrack_sample_stages (id,\"sampleOrderId\",workflow,stage,sequence) VALUES ('s9','o1','CUSTOMER_REQUEST','ORDER_RECEIVED',1)"
 
 # ── closing / evaluation rules ──────────────────────────────────────────────
 expect_err "cannot close a sample before evaluation was requested" "closed_check" "UPDATE crafttrack_sample_orders SET \"closedAt\"=now(), outcome='APPROVED' WHERE id='o1'"
@@ -147,9 +148,9 @@ expect_err "blank courier rejected" "courier_check" "$DSQL ('dx','o1',9,'TGI-SMP
 expect_err "blank AWB rejected" "courier_check" "$DSQL ('dx','o1',9,'TGI-SMP-2026-0001-D09','DHL','','2026-06-01','a',now())"
 expect_err "delivery before dispatch rejected" "delivery_check" "UPDATE crafttrack_sample_dispatches SET \"actualDeliveryAt\"='2026-05-01' WHERE id='d1'"
 q -c "UPDATE crafttrack_sample_dispatches SET \"actualDeliveryAt\"='2026-06-10' WHERE id='d1'" >/dev/null && ok "delivery on/after dispatch accepted" || bad "delivery accepted"
-q -c "INSERT INTO crafttrack_sample_dispatch_items (id,\"dispatchId\",\"sampleItemId\",quantity) VALUES ('l1','d1','i1',2)" >/dev/null && ok "dispatch line accepted" || bad "dispatch line"
-expect_err "same item twice in one dispatch rejected" "unique|duplicate" "INSERT INTO crafttrack_sample_dispatch_items (id,\"dispatchId\",\"sampleItemId\",quantity) VALUES ('l2','d1','i1',1)"
-expect_err "dispatch line quantity must be >= 1" "quantity_check" "INSERT INTO crafttrack_sample_dispatch_items (id,\"dispatchId\",\"sampleItemId\",quantity) VALUES ('l3','d2','i1',0)"
+q -c "INSERT INTO crafttrack_sample_dispatch_items (id,\"sampleOrderId\",\"dispatchId\",\"sampleItemId\",quantity) VALUES ('l1','o1','d1','i1',2)" >/dev/null && ok "dispatch line accepted" || bad "dispatch line"
+expect_err "same item twice in one dispatch rejected" "unique|duplicate" "INSERT INTO crafttrack_sample_dispatch_items (id,\"sampleOrderId\",\"dispatchId\",\"sampleItemId\",quantity) VALUES ('l2','o1','d1','i1',1)"
+expect_err "dispatch line quantity must be >= 1" "quantity_check" "INSERT INTO crafttrack_sample_dispatch_items (id,\"sampleOrderId\",\"dispatchId\",\"sampleItemId\",quantity) VALUES ('l3','o1','d2','i1',0)"
 expect_err "an item with dispatch history cannot be deleted (RESTRICT)" "foreign key|violates" "DELETE FROM crafttrack_sample_items WHERE id='i1'"
 expect_err "a customer with samples cannot be deleted (RESTRICT)" "foreign key|violates" "DELETE FROM crafttrack_customers WHERE id='c1'"
 
@@ -166,6 +167,71 @@ q -c "UPDATE crafttrack_sample_media SET \"isPublished\"=true, \"publishedAt\"=n
 # ── events / notifications ──────────────────────────────────────────────────
 q -c "INSERT INTO crafttrack_sample_notifications (id,\"sampleOrderId\",type,\"recipientEmail\",subject,\"idempotencyKey\") VALUES ('n1','o1','DISPATCHED','c@example.test','s','sample-dispatched:d1')" >/dev/null && ok "notification row accepted" || bad "notification row"
 expect_err "duplicate notification idempotency key rejected" "unique|duplicate" "INSERT INTO crafttrack_sample_notifications (id,\"sampleOrderId\",type,\"recipientEmail\",subject,\"idempotencyKey\") VALUES ('n2','o1','DISPATCHED','c@example.test','s','sample-dispatched:d1')"
+
+
+# ── NEGATIVE TESTS: cross-order relationships must be rejected by the database ───────────────
+# Setup: two orders, each with its own item / dispatch / update. o1 (CUSTOMER_REQUEST) owns u1,i1,d1,d2; o2 (READY_DISPATCH) owns i2,d3.
+q -c "$DSQL ('d3','o2',1,'TGI-SMP-2026-0002-D01','DHL','AWB3','2026-06-01','a',now())" >/dev/null && ok "negative-test setup: dispatch d3 on order o2" || bad "setup d3"
+LSQL="INSERT INTO crafttrack_sample_dispatch_items (id,\"sampleOrderId\",\"dispatchId\",\"sampleItemId\",quantity) VALUES"
+q -c "$LSQL ('lok','o2','d3','i2',1)" >/dev/null && ok "control: dispatch line whose dispatch AND item belong to the same order is accepted" || bad "control line"
+q -c "DELETE FROM crafttrack_sample_dispatch_items WHERE id='lok'" >/dev/null
+expect_err "CROSS-ORDER: line links dispatch d1 (o1) to item i2 (o2), labelled o1 -> item key rejected" "dispatch_items_sampleItemId_fkey" "$LSQL ('lx1','o1','d1','i2',1)"
+expect_err "CROSS-ORDER: line links dispatch d1 (o1) to item i2 (o2), labelled o2 -> dispatch key rejected" "dispatch_items_dispatchId_fkey" "$LSQL ('lx2','o2','d1','i2',1)"
+expect_err "CROSS-ORDER: line links dispatch d3 (o2) to item i1 (o1), labelled o1" "dispatch_items_dispatchId_fkey" "$LSQL ('lx3','o1','d3','i1',1)"
+expect_err "CROSS-ORDER: line links dispatch d3 (o2) to item i1 (o1), labelled o2" "dispatch_items_sampleItemId_fkey" "$LSQL ('lx4','o2','d3','i1',1)"
+expect_err "CROSS-ORDER: line labelled with a third, unrelated order" "foreign key" "$LSQL ('lx5','oq','d2','i1',1)"
+expect_err "CROSS-ORDER: an existing line cannot be re-pointed at another order's item" "dispatch_items_sampleItemId_fkey" "UPDATE crafttrack_sample_dispatch_items SET \"sampleItemId\"='i2' WHERE id='l1'"
+expect_err "CROSS-ORDER: an existing line cannot be re-pointed at another order's dispatch" "dispatch_items_dispatchId_fkey" "UPDATE crafttrack_sample_dispatch_items SET \"dispatchId\"='d3' WHERE id='l1'"
+expect_err "a dispatch line must state its order (NOT NULL)" "null value" "INSERT INTO crafttrack_sample_dispatch_items (id,\"dispatchId\",\"sampleItemId\",quantity) VALUES ('ln','d1','i1',1)"
+
+MSQL2="INSERT INTO crafttrack_sample_media (id,\"sampleOrderId\",kind,\"updateId\",\"sampleItemId\",\"dispatchId\",\"blobPath\") VALUES"
+q -c "$MSQL2 ('mok1','o1','UPDATE_PHOTO','u1',NULL,NULL,'p/ok1'),('mok2','o2','ITEM_PHOTO',NULL,'i2',NULL,'p/ok2'),('mok3','o2','COURIER_DOCUMENT',NULL,NULL,'d3','p/ok3')" >/dev/null && ok "control: media whose parent belongs to the same order is accepted (update, item, dispatch)" || bad "control media"
+q -c "DELETE FROM crafttrack_sample_media WHERE id IN ('mok1','mok2','mok3')" >/dev/null
+expect_err "CROSS-ORDER: UPDATE_PHOTO for o2 pointing at o1's update u1" "media_updateId_fkey" "$MSQL2 ('mx1','o2','UPDATE_PHOTO','u1',NULL,NULL,'p')"
+expect_err "CROSS-ORDER: ITEM_PHOTO for o1 pointing at o2's item i2" "media_sampleItemId_fkey" "$MSQL2 ('mx2','o1','ITEM_PHOTO',NULL,'i2',NULL,'p')"
+expect_err "CROSS-ORDER: ITEM_PHOTO for o2 pointing at o1's item i1" "media_sampleItemId_fkey" "$MSQL2 ('mx3','o2','ITEM_PHOTO',NULL,'i1',NULL,'p')"
+expect_err "CROSS-ORDER: COURIER_DOCUMENT for o1 pointing at o2's dispatch d3" "media_dispatchId_fkey" "$MSQL2 ('mx4','o1','COURIER_DOCUMENT',NULL,NULL,'d3','p')"
+expect_err "CROSS-ORDER: COURIER_DOCUMENT for o2 pointing at o1's dispatch d1" "media_dispatchId_fkey" "$MSQL2 ('mx5','o2','COURIER_DOCUMENT',NULL,NULL,'d1','p')"
+expect_err "CROSS-ORDER: media labelled with an unrelated third order" "foreign key" "$MSQL2 ('mx6','oq','ITEM_PHOTO',NULL,'i1',NULL,'p')"
+q -c "$MSQL2 ('mmv','o1','UPDATE_PHOTO','u1',NULL,NULL,'p/mv')" >/dev/null
+expect_err "CROSS-ORDER: existing media cannot be moved to another order" "media_updateId_fkey" "UPDATE crafttrack_sample_media SET \"sampleOrderId\"='o2' WHERE id='mmv'"
+expect_err "CROSS-ORDER: existing media cannot be re-pointed to another order's update" "media_updateId_fkey|media_sampleItemId_fkey|parent_check" "UPDATE crafttrack_sample_media SET \"updateId\"=NULL, \"sampleItemId\"='i2', kind='ITEM_PHOTO' WHERE id='mmv'"
+q -c "DELETE FROM crafttrack_sample_media WHERE id='mmv'" >/dev/null
+eq "after all negative attempts no cross-order row exists (verify queries 9b/9c/9d are empty)" "$(q -c "SELECT (SELECT count(*) FROM crafttrack_sample_media m LEFT JOIN crafttrack_sample_updates u ON u.id=m.\"updateId\" LEFT JOIN crafttrack_sample_items i ON i.id=m.\"sampleItemId\" LEFT JOIN crafttrack_sample_dispatches d ON d.id=m.\"dispatchId\" WHERE coalesce(u.\"sampleOrderId\",i.\"sampleOrderId\",d.\"sampleOrderId\") <> m.\"sampleOrderId\") || '/' || (SELECT count(*) FROM crafttrack_sample_dispatch_items l JOIN crafttrack_sample_dispatches d ON d.id=l.\"dispatchId\" JOIN crafttrack_sample_items i ON i.id=l.\"sampleItemId\" WHERE l.\"sampleOrderId\"<>d.\"sampleOrderId\" OR l.\"sampleOrderId\"<>i.\"sampleOrderId\")")" "0/0"
+q -c "DELETE FROM crafttrack_sample_orders WHERE 1=0" >/dev/null
+
+# ── stage / workflow integrity ──────────────────────────────────────────────
+SSQL="INSERT INTO crafttrack_sample_stages (id,\"sampleOrderId\",workflow,stage,sequence) VALUES"
+q -c "$SSQL ('sok1','o2','READY_DISPATCH','READY_TO_DISPATCH',2),('sok2','o2','READY_DISPATCH','DISPATCHED',3),('sok3','o1','CUSTOMER_REQUEST','PREPARATION',2),('sok4','o1','CUSTOMER_REQUEST','QUALITY_CHECK',3),('sok5','o1','CUSTOMER_REQUEST','READY_FOR_DISPATCH',4),('sok6','o1','CUSTOMER_REQUEST','DISPATCHED',5),('sok7','o1','CUSTOMER_REQUEST','CLIENT_EVALUATION',6)" >/dev/null && ok "controls: every legitimate stage row of both workflows is accepted (3 + 6 incl. the existing)" || bad "control stages"
+eq "ready-dispatch order has exactly its 3 stages; customer-request order its 6" "$(q -c "SELECT (SELECT count(*) FROM crafttrack_sample_stages WHERE \"sampleOrderId\"='o2') || '/' || (SELECT count(*) FROM crafttrack_sample_stages WHERE \"sampleOrderId\"='o1')")" "3/6"
+for st in 'ORDER_RECEIVED:1' 'PREPARATION:2' 'QUALITY_CHECK:3' 'READY_FOR_DISPATCH:4' 'CLIENT_EVALUATION:6'; do
+  n=${st%%:*}; sq=${st##*:}
+  expect_err "READY_DISPATCH order cannot acquire stage row $n (labelled READY_DISPATCH)" "workflow_stage_check" "$SSQL ('sx','o2','READY_DISPATCH','$n',$sq)"
+  expect_err "READY_DISPATCH order cannot acquire stage row $n (mislabelled CUSTOMER_REQUEST)" "stages_sampleOrderId_fkey" "$SSQL ('sx','o2','CUSTOMER_REQUEST','$n',$sq)"
+done
+for st in 'SAMPLES_BEING_SENT:1' 'READY_TO_DISPATCH:2'; do
+  n=${st%%:*}; sq=${st##*:}
+  expect_err "CUSTOMER_REQUEST order cannot acquire stage row $n (labelled CUSTOMER_REQUEST)" "workflow_stage_check" "$SSQL ('sx','o1','CUSTOMER_REQUEST','$n',$sq)"
+  expect_err "CUSTOMER_REQUEST order cannot acquire stage row $n (mislabelled READY_DISPATCH)" "stages_sampleOrderId_fkey" "$SSQL ('sx','o1','READY_DISPATCH','$n',$sq)"
+done
+expect_err "stage row with the wrong sequence position is rejected (READY_TO_DISPATCH at 5)" "workflow_stage_check|sequence_check" "$SSQL ('sx','oq','CUSTOMER_REQUEST','READY_TO_DISPATCH',5)"
+expect_err "stage DISPATCHED in a ready-dispatch order must be position 3, not 5" "workflow_stage_check" "$SSQL ('sx','o2','READY_DISPATCH','DISPATCHED',5)"
+expect_err "an existing stage row cannot be switched to the other workflow" "stages_sampleOrderId_fkey|workflow_stage_check" "UPDATE crafttrack_sample_stages SET workflow='CUSTOMER_REQUEST' WHERE id='s2'"
+expect_err "an existing ready-dispatch stage row cannot be renamed to a six-stage stage" "workflow_stage_check" "UPDATE crafttrack_sample_stages SET stage='PREPARATION' WHERE id='s2'"
+eq "no stage row disagrees with its order's workflow (verify query 9e is empty)" "$(q -c "SELECT count(*) FROM crafttrack_sample_stages s JOIN crafttrack_sample_orders o ON o.id=s.\"sampleOrderId\" WHERE s.workflow<>o.workflow OR (o.workflow='READY_DISPATCH' AND s.stage NOT IN ('SAMPLES_BEING_SENT','READY_TO_DISPATCH','DISPATCHED')) OR (o.workflow='CUSTOMER_REQUEST' AND s.stage NOT IN ('ORDER_RECEIVED','PREPARATION','QUALITY_CHECK','READY_FOR_DISPATCH','DISPATCHED','CLIENT_EVALUATION'))")" "0"
+
+# ── notification sentAt ─────────────────────────────────────────────────────
+NSQL="INSERT INTO crafttrack_sample_notifications (id,\"sampleOrderId\",type,\"recipientEmail\",subject,\"idempotencyKey\",status,\"sentAt\") VALUES"
+eq "a new notification row has sentAt NULL and a stamped attemptedAt" "$(q -c "SELECT (\"sentAt\" IS NULL) || '/' || (\"attemptedAt\" IS NOT NULL) || '/' || status FROM crafttrack_sample_notifications WHERE id='n1'")" "true/true/PENDING"
+expect_err "PENDING with a sentAt is rejected" "sent_check" "$NSQL ('nx1','o1','DISPATCHED','c@example.test','s','k-p','PENDING',now())"
+expect_err "FAILED with a sentAt is rejected" "sent_check" "$NSQL ('nx2','o1','DISPATCHED','c@example.test','s','k-f','FAILED',now())"
+expect_err "SENT without a sentAt is rejected" "sent_check" "$NSQL ('nx3','o1','DISPATCHED','c@example.test','s','k-s0','SENT',NULL)"
+q -c "$NSQL ('nok1','o1','DISPATCHED','c@example.test','s','k-s1','SENT',now()),('nok2','o1','DISPATCHED','c@example.test','s','k-f1','FAILED',NULL),('nok3','o1','DISPATCHED','c@example.test','s','k-p1','PENDING',NULL)" >/dev/null && ok "SENT with sentAt, FAILED without, PENDING without are all accepted" || bad "notification controls"
+expect_err "marking a row SENT without stamping sentAt is rejected" "sent_check" "UPDATE crafttrack_sample_notifications SET status='SENT' WHERE id='nok3'"
+expect_err "a FAILED row cannot be given a sentAt" "sent_check" "UPDATE crafttrack_sample_notifications SET \"sentAt\"=now() WHERE id='nok2'"
+q -c "UPDATE crafttrack_sample_notifications SET status='SENT', \"sentAt\"=now() WHERE id='nok3'" >/dev/null && ok "PENDING -> SENT with sentAt is accepted" || bad "pending to sent"
+eq "no notification has sentAt unless SENT (verify query 9f is empty)" "$(q -c "SELECT count(*) FROM crafttrack_sample_notifications WHERE (status='SENT') <> (\"sentAt\" IS NOT NULL)")" "0"
+q -c "DELETE FROM crafttrack_sample_notifications WHERE id LIKE 'nok%'" >/dev/null
 
 # ── concurrency (real parallel connections) ─────────────────────────────────
 # 1) sample-number allocation: the exact upsert the app uses, 24 parallel sessions, one shared sequence
@@ -224,6 +290,7 @@ eq "...and nothing was dropped" "$(q -c "SELECT count(*) FROM pg_tables WHERE ta
 sed "s/^BEGIN;/BEGIN; SET LOCAL crafttrack.allow_sample_data_loss = 'yes';/" "$DOWN" > "$TMP/down-opt.sql"
 "${PSQL[@]}" -d t -f "$TMP/down-opt.sql" >/dev/null 2>"$TMP/err" && ok "down script runs with explicit opt-in" || bad "down script with opt-in" "$(head -c 300 "$TMP/err")"
 eq "all sample tables and enums are gone" "$(q -c "SELECT (SELECT count(*) FROM pg_tables WHERE tablename LIKE 'crafttrack_sample_%') || '/' || (SELECT count(*) FROM pg_type WHERE typname LIKE 'Sample%')")" "0/0"
+eq "rollback leaves no sample constraint, index or table behind" "$(q -c "SELECT (SELECT count(*) FROM pg_constraint WHERE conname LIKE 'crafttrack_sample_%') || '/' || (SELECT count(*) FROM pg_indexes WHERE indexname LIKE 'crafttrack_sample_%') || '/' || (SELECT count(*) FROM pg_class WHERE relname LIKE 'crafttrack_sample_%')")" "0/0/0"
 eq "production tracking data untouched by rollback" "$(q -c "$COUNTS_SQL")" "$BEFORE_COUNTS"
 eq "production tracking definitions untouched by rollback" "$(q -c "$SCHEMA_SQL")" "$BEFORE_SCHEMA"
 "${PSQL[@]}" -d t -f "$ROOT/prisma/manual/crafttrack-sample-tracking-preflight.sql" >/dev/null 2>&1 && ok "preflight passes again after rollback" || bad "preflight after rollback"

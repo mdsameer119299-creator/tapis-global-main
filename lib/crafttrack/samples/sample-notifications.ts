@@ -40,9 +40,9 @@ export async function sendLoggedSampleEmail(input: LoggedInput, deps: { db?: Not
     const res = await db.sampleNotification.updateMany({
       where: {
         id: rowId,
-        OR: [{ status: 'FAILED' }, { status: 'PENDING', sentAt: { lt: new Date(lease.getTime() - PENDING_LEASE_MS) } }],
+        OR: [{ status: 'FAILED' }, { status: 'PENDING', attemptedAt: { lt: new Date(lease.getTime() - PENDING_LEASE_MS) } }],
       },
-      data: { status: 'PENDING', sentAt: lease, errorMessage: null },
+      data: { status: 'PENDING', attemptedAt: lease, errorMessage: null },
     })
     return res.count === 1
   }
@@ -78,12 +78,12 @@ export async function sendLoggedSampleEmail(input: LoggedInput, deps: { db?: Not
 
   try {
     await input.send()
-    await db.sampleNotification.update({ where: { id }, data: { status: 'SENT', errorMessage: null, sentAt: new Date() } })
+    await db.sampleNotification.update({ where: { id }, data: { status: 'SENT', errorMessage: null, sentAt: new Date(), attemptedAt: new Date() } })
     return 'SENT'
   } catch (error) {
     const message = error instanceof Error ? error.message : 'Unknown email delivery error'
     await db.sampleNotification
-      .update({ where: { id }, data: { status: 'FAILED', errorMessage: message.slice(0, 500), sentAt: new Date() } })
+      .update({ where: { id }, data: { status: 'FAILED', errorMessage: message.slice(0, 500), attemptedAt: new Date() } })
       .catch(() => undefined)
     console.error('[crafttrack] sample email delivery failed', { type: input.type, notificationId: id })
     return 'FAILED'

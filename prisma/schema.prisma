@@ -589,6 +589,8 @@ model SampleItem {
   media         SampleMedia[]
   dispatchItems SampleDispatchItem[]
 
+  /// Target of the order-isolation foreign keys from media and dispatch lines.
+  @@unique([id, sampleOrderId])
   @@index([sampleOrderId])
   @@map("crafttrack_sample_items")
 }
@@ -596,7 +598,9 @@ model SampleItem {
 model SampleStage {
   id            String            @id @default(cuid())
   sampleOrderId String
-  sampleOrder   SampleOrder       @relation(fields: [sampleOrderId], references: [id], onDelete: Cascade)
+  /// Always equals the order's workflow (composite FK); the DB CHECK allows only that workflow's own stages.
+  workflow      SampleWorkflow
+  sampleOrder   SampleOrder       @relation(fields: [sampleOrderId, workflow], references: [id, workflow], onDelete: Cascade)
   stage         SampleStageKey
   sequence      Int
   status        SampleStageStatus @default(PENDING)
@@ -627,6 +631,7 @@ model SampleUpdate {
   media         SampleMedia[]
   notifications SampleNotification[]
 
+  @@unique([id, sampleOrderId])
   @@index([sampleOrderId, publishedAt])
   @@map("crafttrack_sample_updates")
 }
@@ -641,11 +646,11 @@ model SampleMedia {
   sampleOrder   SampleOrder     @relation(fields: [sampleOrderId], references: [id], onDelete: Cascade)
   kind          SampleMediaKind
   updateId      String?
-  update        SampleUpdate?   @relation(fields: [updateId], references: [id], onDelete: Cascade)
+  update        SampleUpdate?   @relation(fields: [updateId, sampleOrderId], references: [id, sampleOrderId], onDelete: Cascade)
   sampleItemId  String?
-  sampleItem    SampleItem?     @relation(fields: [sampleItemId], references: [id], onDelete: Cascade)
+  sampleItem    SampleItem?     @relation(fields: [sampleItemId, sampleOrderId], references: [id, sampleOrderId], onDelete: Cascade)
   dispatchId    String?
-  dispatch      SampleDispatch? @relation(fields: [dispatchId], references: [id], onDelete: Cascade)
+  dispatch      SampleDispatch? @relation(fields: [dispatchId, sampleOrderId], references: [id, sampleOrderId], onDelete: Cascade)
   /// Path inside the private media store.
   blobPath      String
   caption       String?
@@ -703,20 +708,24 @@ model SampleDispatch {
   media SampleMedia[]
 
   @@unique([sampleOrderId, dispatchNumber])
+  @@unique([id, sampleOrderId])
   @@index([sampleOrderId])
   @@map("crafttrack_sample_dispatches")
 }
 
 model SampleDispatchItem {
-  id           String         @id @default(cuid())
-  dispatchId   String
-  dispatch     SampleDispatch @relation(fields: [dispatchId], references: [id], onDelete: Cascade)
-  sampleItemId String
+  id            String         @id @default(cuid())
+  /// The dispatch and the item must BOTH belong to this order (composite FKs).
+  sampleOrderId String
+  dispatchId    String
+  dispatch      SampleDispatch @relation(fields: [dispatchId, sampleOrderId], references: [id, sampleOrderId], onDelete: Cascade)
+  sampleItemId  String
   /// RESTRICT: an item that has been shipped cannot be deleted.
-  sampleItem   SampleItem     @relation(fields: [sampleItemId], references: [id], onDelete: Restrict)
-  quantity     Int
+  sampleItem    SampleItem     @relation(fields: [sampleItemId, sampleOrderId], references: [id, sampleOrderId], onDelete: Restrict)
+  quantity      Int
 
   @@unique([dispatchId, sampleItemId])
+  @@index([sampleOrderId])
   @@index([sampleItemId])
   @@map("crafttrack_sample_dispatch_items")
 }
@@ -765,7 +774,10 @@ model SampleNotification {
   idempotencyKey String                   @unique
   status         SampleNotificationStatus @default(PENDING)
   errorMessage   String?
-  sentAt         DateTime                 @default(now())
+  /// Last reserve / attempt time; also the PENDING lease clock.
+  attemptedAt    DateTime                 @default(now())
+  /// Set ONLY when delivery succeeded (DB CHECK: status = SENT <=> sentAt IS NOT NULL).
+  sentAt         DateTime?
 
   @@index([sampleOrderId])
   @@map("crafttrack_sample_notifications")

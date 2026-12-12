@@ -1,6 +1,6 @@
 -- ROLLBACK of 20261212120000_crafttrack_sample_tracking. NOT run automatically.
 --
--- Drops only the 12 new sample tables and 10 new enums. Production tracking is
+-- Drops only the 12 new sample tables (with all their constraints, composite keys and indexes) and 10 new enums. Production tracking is
 -- unaffected. Because it DESTROYS sample data, it refuses to run when any
 -- sample order exists unless you explicitly opt in for this transaction:
 --     SET LOCAL crafttrack.allow_sample_data_loss = 'yes';   (inside the BEGIN)

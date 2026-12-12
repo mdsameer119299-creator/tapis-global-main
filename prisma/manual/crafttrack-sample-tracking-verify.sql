@@ -75,3 +75,24 @@ WHERE coalesce(u."sampleOrderId", i."sampleOrderId", d."sampleOrderId") <> m."sa
 SELECT l.id FROM crafttrack_sample_dispatch_items l
 JOIN crafttrack_sample_dispatches d ON d.id = l."dispatchId" JOIN crafttrack_sample_items i ON i.id = l."sampleItemId"
 WHERE d."sampleOrderId" <> i."sampleOrderId";
+--    d) dispatch lines must carry the same sampleOrderId as BOTH their dispatch and their item (the composite FKs make this impossible to violate)
+SELECT l.id FROM crafttrack_sample_dispatch_items l
+JOIN crafttrack_sample_dispatches d ON d.id = l."dispatchId" JOIN crafttrack_sample_items i ON i.id = l."sampleItemId"
+WHERE l."sampleOrderId" <> d."sampleOrderId" OR l."sampleOrderId" <> i."sampleOrderId";
+--    e) every stage row must carry its order's workflow and one of that workflow's own stages
+SELECT s.id FROM crafttrack_sample_stages s JOIN crafttrack_sample_orders o ON o.id = s."sampleOrderId"
+WHERE s.workflow <> o.workflow
+   OR (o.workflow = 'READY_DISPATCH'   AND s.stage NOT IN ('SAMPLES_BEING_SENT','READY_TO_DISPATCH','DISPATCHED'))
+   OR (o.workflow = 'CUSTOMER_REQUEST' AND s.stage NOT IN ('ORDER_RECEIVED','PREPARATION','QUALITY_CHECK','READY_FOR_DISPATCH','DISPATCHED','CLIENT_EVALUATION'));
+--    f) sentAt must be set exactly when status = SENT (never for PENDING or FAILED)
+SELECT id, status, "sentAt" FROM crafttrack_sample_notifications WHERE (status = 'SENT') <> ("sentAt" IS NOT NULL);
+
+-- 10. Order-isolation foreign keys. Expect 5 rows, each definition listing ("...Id","sampleOrderId") -> (id, sampleOrderId),
+--     plus the stages -> orders (sampleOrderId, workflow) key and the notification CHECK:
+SELECT conname, pg_get_constraintdef(oid) AS definition FROM pg_constraint
+WHERE conname IN ('crafttrack_sample_dispatch_items_dispatchId_fkey','crafttrack_sample_dispatch_items_sampleItemId_fkey',
+                  'crafttrack_sample_media_updateId_fkey','crafttrack_sample_media_sampleItemId_fkey','crafttrack_sample_media_dispatchId_fkey',
+                  'crafttrack_sample_stages_sampleOrderId_fkey','crafttrack_sample_stages_workflow_stage_check','crafttrack_sample_notifications_sent_check')
+ORDER BY 1;
+-- expect 8 rows. The three composite unique indexes they depend on (expect 3 rows):
+SELECT indexname FROM pg_indexes WHERE indexname IN ('crafttrack_sample_items_id_sampleOrderId_key','crafttrack_sample_updates_id_sampleOrderId_key','crafttrack_sample_dispatches_id_sampleOrderId_key') ORDER BY 1;

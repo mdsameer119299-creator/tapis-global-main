@@ -75,13 +75,18 @@ CREATE TABLE "crafttrack_sample_items" (
 CREATE TABLE "crafttrack_sample_stages" (
   "id" TEXT NOT NULL,
   "sampleOrderId" TEXT NOT NULL,
+  "workflow" "SampleWorkflow" NOT NULL,   -- locked to the order's workflow by a composite FK
   "stage" "SampleStageKey" NOT NULL,
   "sequence" INTEGER NOT NULL,
   "status" "SampleStageStatus" NOT NULL DEFAULT 'PENDING',
   "startedAt" TIMESTAMP(3),
   "completedAt" TIMESTAMP(3),
   CONSTRAINT "crafttrack_sample_stages_pkey" PRIMARY KEY ("id"),
-  CONSTRAINT "crafttrack_sample_stages_sequence_check" CHECK ("sequence" BETWEEN 1 AND 6)
+  CONSTRAINT "crafttrack_sample_stages_sequence_check" CHECK ("sequence" BETWEEN 1 AND 6),
+  -- a stage row may only exist for its own workflow, at its own fixed position
+  CONSTRAINT "crafttrack_sample_stages_workflow_stage_check" CHECK (
+    ("workflow" = 'CUSTOMER_REQUEST' AND ("stage","sequence") IN (('ORDER_RECEIVED',1),('PREPARATION',2),('QUALITY_CHECK',3),('READY_FOR_DISPATCH',4),('DISPATCHED',5),('CLIENT_EVALUATION',6)))
+ OR ("workflow" = 'READY_DISPATCH'   AND ("stage","sequence") IN (('SAMPLES_BEING_SENT',1),('READY_TO_DISPATCH',2),('DISPATCHED',3))))
 );
 
 -- Progress updates: six-stage workflow only (the database enforces it via the composite FK to orders).
@@ -167,6 +172,7 @@ CREATE TABLE "crafttrack_sample_dispatches" (
 
 CREATE TABLE "crafttrack_sample_dispatch_items" (
   "id" TEXT NOT NULL,
+  "sampleOrderId" TEXT NOT NULL,         -- the dispatch AND the item must both belong to this order (composite FKs)
   "dispatchId" TEXT NOT NULL,
   "sampleItemId" TEXT NOT NULL,
   "quantity" INTEGER NOT NULL,
@@ -210,8 +216,10 @@ CREATE TABLE "crafttrack_sample_notifications" (
   "idempotencyKey" TEXT NOT NULL,        -- e.g. sample-dispatched:{dispatchId}
   "status" "SampleNotificationStatus" NOT NULL DEFAULT 'PENDING',
   "errorMessage" TEXT,
-  "sentAt" TIMESTAMP(3) NOT NULL DEFAULT CURRENT_TIMESTAMP,
-  CONSTRAINT "crafttrack_sample_notifications_pkey" PRIMARY KEY ("id")
+  "attemptedAt" TIMESTAMP(3) NOT NULL DEFAULT CURRENT_TIMESTAMP,   -- last reserve / attempt; also the PENDING lease clock
+  "sentAt" TIMESTAMP(3),                 -- set ONLY when delivery succeeded
+  CONSTRAINT "crafttrack_sample_notifications_pkey" PRIMARY KEY ("id"),
+  CONSTRAINT "crafttrack_sample_notifications_sent_check" CHECK (("status" = 'SENT') = ("sentAt" IS NOT NULL))
 );
 
 CREATE UNIQUE INDEX "crafttrack_sample_orders_sampleNumber_key" ON "crafttrack_sample_orders"("sampleNumber");
@@ -228,8 +236,13 @@ CREATE INDEX "crafttrack_sample_media_dispatchId_idx" ON "crafttrack_sample_medi
 CREATE INDEX "crafttrack_sample_quality_checks_sampleOrderId_checkedAt_idx" ON "crafttrack_sample_quality_checks"("sampleOrderId","checkedAt");
 CREATE UNIQUE INDEX "crafttrack_sample_dispatches_reference_key" ON "crafttrack_sample_dispatches"("reference");
 CREATE UNIQUE INDEX "crafttrack_sample_dispatches_sampleOrderId_dispatchNumber_key" ON "crafttrack_sample_dispatches"("sampleOrderId","dispatchNumber");
+-- composite targets for the order-isolation foreign keys
+CREATE UNIQUE INDEX "crafttrack_sample_items_id_sampleOrderId_key" ON "crafttrack_sample_items"("id","sampleOrderId");
+CREATE UNIQUE INDEX "crafttrack_sample_updates_id_sampleOrderId_key" ON "crafttrack_sample_updates"("id","sampleOrderId");
+CREATE UNIQUE INDEX "crafttrack_sample_dispatches_id_sampleOrderId_key" ON "crafttrack_sample_dispatches"("id","sampleOrderId");
 CREATE UNIQUE INDEX "crafttrack_sample_dispatch_items_dispatchId_sampleItemId_key" ON "crafttrack_sample_dispatch_items"("dispatchId","sampleItemId");
 CREATE INDEX "crafttrack_sample_dispatch_items_sampleItemId_idx" ON "crafttrack_sample_dispatch_items"("sampleItemId");
+CREATE INDEX "crafttrack_sample_dispatch_items_sampleOrderId_idx" ON "crafttrack_sample_dispatch_items"("sampleOrderId");
 CREATE UNIQUE INDEX "crafttrack_sample_evaluations_sampleOrderId_key" ON "crafttrack_sample_evaluations"("sampleOrderId");
 CREATE INDEX "crafttrack_sample_events_sampleOrderId_occurredAt_idx" ON "crafttrack_sample_events"("sampleOrderId","occurredAt");
 CREATE UNIQUE INDEX "crafttrack_sample_notifications_idempotencyKey_key" ON "crafttrack_sample_notifications"("idempotencyKey");
@@ -239,16 +252,16 @@ CREATE INDEX "crafttrack_sample_notifications_sampleOrderId_idx" ON "crafttrack_
 -- notification -> update SET NULL; everything else CASCADE from the sample order.
 ALTER TABLE "crafttrack_sample_orders" ADD CONSTRAINT "crafttrack_sample_orders_customerId_fkey" FOREIGN KEY ("customerId") REFERENCES "crafttrack_customers"("id") ON DELETE RESTRICT ON UPDATE CASCADE;
 ALTER TABLE "crafttrack_sample_items" ADD CONSTRAINT "crafttrack_sample_items_sampleOrderId_fkey" FOREIGN KEY ("sampleOrderId") REFERENCES "crafttrack_sample_orders"("id") ON DELETE CASCADE ON UPDATE CASCADE;
-ALTER TABLE "crafttrack_sample_stages" ADD CONSTRAINT "crafttrack_sample_stages_sampleOrderId_fkey" FOREIGN KEY ("sampleOrderId") REFERENCES "crafttrack_sample_orders"("id") ON DELETE CASCADE ON UPDATE CASCADE;
+ALTER TABLE "crafttrack_sample_stages" ADD CONSTRAINT "crafttrack_sample_stages_sampleOrderId_fkey" FOREIGN KEY ("sampleOrderId","workflow") REFERENCES "crafttrack_sample_orders"("id","workflow") ON DELETE CASCADE ON UPDATE CASCADE;
 ALTER TABLE "crafttrack_sample_updates" ADD CONSTRAINT "crafttrack_sample_updates_sampleOrderId_fkey" FOREIGN KEY ("sampleOrderId","workflow") REFERENCES "crafttrack_sample_orders"("id","workflow") ON DELETE CASCADE ON UPDATE CASCADE;
 ALTER TABLE "crafttrack_sample_media" ADD CONSTRAINT "crafttrack_sample_media_sampleOrderId_fkey" FOREIGN KEY ("sampleOrderId") REFERENCES "crafttrack_sample_orders"("id") ON DELETE CASCADE ON UPDATE CASCADE;
-ALTER TABLE "crafttrack_sample_media" ADD CONSTRAINT "crafttrack_sample_media_updateId_fkey" FOREIGN KEY ("updateId") REFERENCES "crafttrack_sample_updates"("id") ON DELETE CASCADE ON UPDATE CASCADE;
-ALTER TABLE "crafttrack_sample_media" ADD CONSTRAINT "crafttrack_sample_media_sampleItemId_fkey" FOREIGN KEY ("sampleItemId") REFERENCES "crafttrack_sample_items"("id") ON DELETE CASCADE ON UPDATE CASCADE;
-ALTER TABLE "crafttrack_sample_media" ADD CONSTRAINT "crafttrack_sample_media_dispatchId_fkey" FOREIGN KEY ("dispatchId") REFERENCES "crafttrack_sample_dispatches"("id") ON DELETE CASCADE ON UPDATE CASCADE;
+ALTER TABLE "crafttrack_sample_media" ADD CONSTRAINT "crafttrack_sample_media_updateId_fkey" FOREIGN KEY ("updateId","sampleOrderId") REFERENCES "crafttrack_sample_updates"("id","sampleOrderId") ON DELETE CASCADE ON UPDATE CASCADE;
+ALTER TABLE "crafttrack_sample_media" ADD CONSTRAINT "crafttrack_sample_media_sampleItemId_fkey" FOREIGN KEY ("sampleItemId","sampleOrderId") REFERENCES "crafttrack_sample_items"("id","sampleOrderId") ON DELETE CASCADE ON UPDATE CASCADE;
+ALTER TABLE "crafttrack_sample_media" ADD CONSTRAINT "crafttrack_sample_media_dispatchId_fkey" FOREIGN KEY ("dispatchId","sampleOrderId") REFERENCES "crafttrack_sample_dispatches"("id","sampleOrderId") ON DELETE CASCADE ON UPDATE CASCADE;
 ALTER TABLE "crafttrack_sample_quality_checks" ADD CONSTRAINT "crafttrack_sample_quality_checks_sampleOrderId_fkey" FOREIGN KEY ("sampleOrderId","workflow") REFERENCES "crafttrack_sample_orders"("id","workflow") ON DELETE CASCADE ON UPDATE CASCADE;
 ALTER TABLE "crafttrack_sample_dispatches" ADD CONSTRAINT "crafttrack_sample_dispatches_sampleOrderId_fkey" FOREIGN KEY ("sampleOrderId") REFERENCES "crafttrack_sample_orders"("id") ON DELETE CASCADE ON UPDATE CASCADE;
-ALTER TABLE "crafttrack_sample_dispatch_items" ADD CONSTRAINT "crafttrack_sample_dispatch_items_dispatchId_fkey" FOREIGN KEY ("dispatchId") REFERENCES "crafttrack_sample_dispatches"("id") ON DELETE CASCADE ON UPDATE CASCADE;
-ALTER TABLE "crafttrack_sample_dispatch_items" ADD CONSTRAINT "crafttrack_sample_dispatch_items_sampleItemId_fkey" FOREIGN KEY ("sampleItemId") REFERENCES "crafttrack_sample_items"("id") ON DELETE RESTRICT ON UPDATE CASCADE;
+ALTER TABLE "crafttrack_sample_dispatch_items" ADD CONSTRAINT "crafttrack_sample_dispatch_items_dispatchId_fkey" FOREIGN KEY ("dispatchId","sampleOrderId") REFERENCES "crafttrack_sample_dispatches"("id","sampleOrderId") ON DELETE CASCADE ON UPDATE CASCADE;
+ALTER TABLE "crafttrack_sample_dispatch_items" ADD CONSTRAINT "crafttrack_sample_dispatch_items_sampleItemId_fkey" FOREIGN KEY ("sampleItemId","sampleOrderId") REFERENCES "crafttrack_sample_items"("id","sampleOrderId") ON DELETE RESTRICT ON UPDATE CASCADE;
 ALTER TABLE "crafttrack_sample_evaluations" ADD CONSTRAINT "crafttrack_sample_evaluations_sampleOrderId_fkey" FOREIGN KEY ("sampleOrderId") REFERENCES "crafttrack_sample_orders"("id") ON DELETE CASCADE ON UPDATE CASCADE;
 ALTER TABLE "crafttrack_sample_events" ADD CONSTRAINT "crafttrack_sample_events_sampleOrderId_fkey" FOREIGN KEY ("sampleOrderId") REFERENCES "crafttrack_sample_orders"("id") ON DELETE CASCADE ON UPDATE CASCADE;
 ALTER TABLE "crafttrack_sample_notifications" ADD CONSTRAINT "crafttrack_sample_notifications_sampleOrderId_fkey" FOREIGN KEY ("sampleOrderId") REFERENCES "crafttrack_sample_orders"("id") ON DELETE CASCADE ON UPDATE CASCADE;

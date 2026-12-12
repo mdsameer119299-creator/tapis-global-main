@@ -92,7 +92,7 @@ export async function createSampleDispatch(input: DispatchInput, deps: Deps = {}
         const changed = await tx.$executeRawUnsafe(GUARDED_DISPATCH_QUANTITY_SQL, line.quantity, line.sampleItemId, sample.id)
         if (changed !== 1) throw new SampleRollback('QUANTITY_EXCEEDED', 'That quantity is more than is still left to dispatch for this item.')
       }
-      await tx.sampleDispatchItem.createMany({ data: input.lines.map((l) => ({ dispatchId: dispatch.id, sampleItemId: l.sampleItemId, quantity: l.quantity })) })
+      await tx.sampleDispatchItem.createMany({ data: input.lines.map((l) => ({ sampleOrderId: input.sampleOrderId, dispatchId: dispatch.id, sampleItemId: l.sampleItemId, quantity: l.quantity })) })
 
       await tx.sampleEvent.create({
         data: {

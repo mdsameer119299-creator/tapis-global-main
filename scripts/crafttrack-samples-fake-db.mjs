@@ -21,7 +21,7 @@ const MODELS = {
   sampleDispatchItem: ['dispatchItems', [['dispatchId', 'sampleItemId']], () => ({})],
   sampleEvaluation: ['evaluations', [['sampleOrderId']], () => ({ submittedAt: new Date() })],
   sampleEvent: ['events', [], () => ({})],
-  sampleNotification: ['notifications', [['idempotencyKey']], () => ({ errorMessage: null, sentAt: new Date(), updateId: null })],
+  sampleNotification: ['notifications', [['idempotencyKey']], () => ({ errorMessage: null, sentAt: null, attemptedAt: new Date(), updateId: null })],
   sampleNumberSequence: ['sequences', [], () => ({})],
   adminUser: ['admins', [], () => ({})],
 }

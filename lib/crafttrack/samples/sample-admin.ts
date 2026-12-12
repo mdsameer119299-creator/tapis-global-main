@@ -31,7 +31,7 @@ export async function getAdminSampleDetail(id: string, deps: { db?: AdminDb } = 
       dispatches: { orderBy: { dispatchNumber: 'asc' }, include: { items: { include: { sampleItem: { select: { productName: true } } } }, media: { orderBy: { sortOrder: 'asc' } } } },
       evaluation: true,
       events: { orderBy: { occurredAt: 'desc' }, take: 50 },
-      notifications: { orderBy: { sentAt: 'desc' }, take: 50 },
+      notifications: { orderBy: { attemptedAt: 'desc' }, take: 50 },
     },
   } as never)
   if (!s) return null

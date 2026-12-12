@@ -70,6 +70,7 @@ export async function createSampleOrder(input: CreateSampleInput, deps: Deps = {
     await tx.sampleStage.createMany({
       data: stagesFor(input.workflow).map((stage) => ({
         sampleOrderId: sample.id,
+        workflow: input.workflow,
         stage: stage.key,
         sequence: stage.sequence,
         status: stage.key === firstStage ? ('IN_PROGRESS' as const) : ('PENDING' as const),
