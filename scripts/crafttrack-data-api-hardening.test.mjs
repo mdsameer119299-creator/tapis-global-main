@@ -34,9 +34,9 @@ const ALL_TABLES = [...CRAFTTRACK_TABLES, '_prisma_migrations'].sort()
 // Tables added by LATER migrations. Each of those migrations hardens its own tables
 // (ENABLE RLS + REVOKE from PUBLIC/anon/authenticated); the "tables added later" test below enforces it.
 const SAMPLE_TABLES = [
-  'crafttrack_sample_dispatches', 'crafttrack_sample_evaluations', 'crafttrack_sample_events', 'crafttrack_sample_media',
-  'crafttrack_sample_notifications', 'crafttrack_sample_number_sequences', 'crafttrack_sample_orders',
-  'crafttrack_sample_quality_checks', 'crafttrack_sample_stages', 'crafttrack_sample_updates',
+  'crafttrack_sample_dispatch_items', 'crafttrack_sample_dispatches', 'crafttrack_sample_evaluations', 'crafttrack_sample_events',
+  'crafttrack_sample_items', 'crafttrack_sample_media', 'crafttrack_sample_notifications', 'crafttrack_sample_number_sequences',
+  'crafttrack_sample_orders', 'crafttrack_sample_quality_checks', 'crafttrack_sample_stages', 'crafttrack_sample_updates',
 ]
 const LATER_MIGRATION_TABLES = {
   '20261207090000_crafttrack_admin_password_reset': ['crafttrack_admin_password_reset_tokens'],

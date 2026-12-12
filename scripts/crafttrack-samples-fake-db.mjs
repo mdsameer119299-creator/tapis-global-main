@@ -1,158 +1,161 @@
-// In-memory stand-in for the Prisma client, covering only what Sample Tracking uses.
-// Transactions are serialised (a mutex stands in for Postgres row locks) and roll
-// back on throw by restoring a snapshot. Unique constraints are enforced.
+// In-memory stand-in for the Prisma client, covering what Sample Tracking uses.
+// Transactions are serialised (a mutex stands in for Postgres row locks) and roll back on throw by
+// restoring a snapshot. UNIQUE constraints are enforced. Real concurrency of the quantity guard is
+// proven separately on a real Postgres (scripts/crafttrack-sample-tracking-pg.test.sh).
+import { GUARDED_SQL_PLACEHOLDER } from './crafttrack-samples-fake-db-sql.mjs'
+
 let seq = 1
 const nid = () => `id-${seq++}`
-
 const clone = (v) => structuredClone(v)
 
-export function makeFakeDb(opts = {}) {
-  const t = {
-    customers: [], sampleOrders: [], sampleStages: [], sampleEvents: [], quality: [], dispatches: [], evaluations: [],
-    updates: [], media: [], notifications: [], sequences: [], admins: [],
-  }
-  const hooks = { failOn: null, forceCasMiss: null, afterRead: null }
+// model delegate -> [table, unique keys, defaults]
+const MODELS = {
+  customer: ['customers', [['email']], () => ({ passwordHash: null })],
+  sampleOrder: ['orders', [['sampleNumber']], () => ({ closedAt: null, outcome: null, evaluationRequestedAt: null, evaluationRequestedBy: null, lastDispatchNumber: 0, customerReference: null, notes: null, updatedAt: new Date() })],
+  sampleItem: ['items', [], () => ({ quantityDispatched: 0, category: null, specifications: null, customTypeLabel: null, createdAt: new Date() })],
+  sampleStage: ['stages', [['sampleOrderId', 'stage']], () => ({ startedAt: null, completedAt: null })],
+  sampleUpdate: ['updates', [], () => ({ publishedAt: null, publishedBy: null, occurredAt: new Date(), workflow: 'CUSTOMER_REQUEST' })],
+  sampleMedia: ['media', [], () => ({ updateId: null, sampleItemId: null, dispatchId: null, caption: null, sortOrder: 0, isPublished: false, publishedAt: null, publishedBy: null, uploadedAt: new Date() })],
+  sampleQualityCheck: ['quality', [], () => ({ checkedAt: new Date(), notes: null, workflow: 'CUSTOMER_REQUEST' })],
+  sampleDispatch: ['dispatches', [['reference'], ['sampleOrderId', 'dispatchNumber']], () => ({ trackingUrl: null, expectedDeliveryAt: null, actualDeliveryAt: null, customerNote: null, createdAt: new Date() })],
+  sampleDispatchItem: ['dispatchItems', [['dispatchId', 'sampleItemId']], () => ({})],
+  sampleEvaluation: ['evaluations', [['sampleOrderId']], () => ({ submittedAt: new Date() })],
+  sampleEvent: ['events', [], () => ({})],
+  sampleNotification: ['notifications', [['idempotencyKey']], () => ({ errorMessage: null, sentAt: new Date(), updateId: null })],
+  sampleNumberSequence: ['sequences', [], () => ({})],
+  adminUser: ['admins', [], () => ({})],
+}
+const TABLE_OF = Object.fromEntries(Object.values(MODELS).map(([t]) => [t, t]))
+
+// relations: model -> name -> { table, local, foreign, many }
+const REL = {
+  sampleOrder: {
+    customer: { table: 'customers', local: 'customerId', foreign: 'id', many: false },
+    items: { table: 'items', local: 'id', foreign: 'sampleOrderId', many: true },
+    stages: { table: 'stages', local: 'id', foreign: 'sampleOrderId', many: true },
+    updates: { table: 'updates', local: 'id', foreign: 'sampleOrderId', many: true },
+    media: { table: 'media', local: 'id', foreign: 'sampleOrderId', many: true },
+    qualityChecks: { table: 'quality', local: 'id', foreign: 'sampleOrderId', many: true },
+    dispatches: { table: 'dispatches', local: 'id', foreign: 'sampleOrderId', many: true },
+    evaluation: { table: 'evaluations', local: 'id', foreign: 'sampleOrderId', many: false },
+    events: { table: 'events', local: 'id', foreign: 'sampleOrderId', many: true },
+    notifications: { table: 'notifications', local: 'id', foreign: 'sampleOrderId', many: true },
+  },
+  sampleItem: { media: { table: 'media', local: 'id', foreign: 'sampleItemId', many: true }, sampleOrder: { table: 'orders', local: 'sampleOrderId', foreign: 'id', many: false } },
+  sampleUpdate: { media: { table: 'media', local: 'id', foreign: 'updateId', many: true } },
+  sampleMedia: { update: { table: 'updates', local: 'updateId', foreign: 'id', many: false }, sampleOrder: { table: 'orders', local: 'sampleOrderId', foreign: 'id', many: false } },
+  sampleDispatch: {
+    items: { table: 'dispatchItems', local: 'id', foreign: 'dispatchId', many: true },
+    media: { table: 'media', local: 'id', foreign: 'dispatchId', many: true },
+    sampleOrder: { table: 'orders', local: 'sampleOrderId', foreign: 'id', many: false },
+  },
+  sampleDispatchItem: { sampleItem: { table: 'items', local: 'sampleItemId', foreign: 'id', many: false } },
+  sampleNotification: { update: { table: 'updates', local: 'updateId', foreign: 'id', many: false } },
+}
+const MODEL_OF_TABLE = Object.fromEntries(Object.entries(MODELS).map(([m, [t]]) => [t, m]))
+
+export function makeFakeDb() {
+  const t = Object.fromEntries(Object.values(MODELS).map(([tbl]) => [tbl, []]))
+  const hooks = { failOn: null, forceCasMiss: null }
   let lock = Promise.resolve()
   const dup = (field) => Object.assign(new Error('Unique constraint failed'), { code: 'P2002', meta: { target: [field] } })
+  const guard = (name) => { if (hooks.failOn === name) throw new Error(`injected failure in ${name}`) }
 
-  const match = (row, where = {}) =>
-    Object.entries(where).every(([k, v]) => {
-      if (k === 'OR') return v.some((w) => match(row, w))
+  function related(model, row, name) {
+    const rel = REL[model]?.[name]
+    if (!rel) throw new Error(`fake db: no relation ${model}.${name}`)
+    const rows = t[rel.table].filter((r) => r[rel.foreign] === row[rel.local])
+    return { rel, rows, model: MODEL_OF_TABLE[rel.table] }
+  }
+  function match(model, row, where = {}) {
+    return Object.entries(where).every(([k, v]) => {
+      if (k === 'OR') return v.some((w) => match(model, row, w))
+      if (k === 'AND') return v.every((w) => match(model, row, w))
+      if (REL[model]?.[k]) {
+        const { rows, model: m2, rel } = related(model, row, k)
+        return rel.many ? rows.some((r) => match(m2, r, v)) : rows[0] ? match(m2, rows[0], v) : false
+      }
       if (v && typeof v === 'object' && !(v instanceof Date)) {
-        if ('not' in v) return row[k] !== v.not && !(v.not === null && row[k] == null)
+        if ('not' in v) return v.not === null ? row[k] != null : row[k] !== v.not
+        if ('in' in v) return v.in.includes(row[k])
         if ('lt' in v) return row[k] < v.lt
         return true
       }
       return row[k] === v
     })
-  const pick = (row, select) => {
+  }
+  function sortRows(rows, orderBy) {
+    if (!orderBy) return rows
+    const specs = (Array.isArray(orderBy) ? orderBy : [orderBy]).map((o) => Object.entries(o)[0])
+    return [...rows].sort((a, b) => { for (const [f, d] of specs) { if (a[f] < b[f]) return d === 'asc' ? -1 : 1; if (a[f] > b[f]) return d === 'asc' ? 1 : -1 } return 0 })
+  }
+  function project(model, row, select) {
     if (!select) return clone(row)
     const out = {}
-    for (const [k, v] of Object.entries(select)) if (v === true) out[k] = clone(row[k])
-    return out
-  }
-  const guard = (name) => { if (hooks.failOn === name) throw new Error(`injected failure in ${name}`) }
-
-  const api = {
-    customer: {
-      async upsert({ where, create }) {
-        let c = t.customers.find((x) => x.email === where.email)
-        if (!c) { c = { id: nid(), passwordHash: null, ...create }; t.customers.push(c) }
-        return clone(c)
-      },
-      async findUniqueOrThrow({ where }) {
-        const c = t.customers.find((x) => x.id === where.id)
-        if (!c) throw new Error('No Customer found')
-        return clone(c)
-      },
-    },
-    sampleOrder: {
-      async create({ data }) {
-        guard('sampleOrder.create')
-        if (t.sampleOrders.some((s) => s.sampleNumber === data.sampleNumber)) throw dup('sampleNumber')
-        const row = { id: nid(), closedAt: null, outcome: null, updatedAt: new Date(), ...data }
-        t.sampleOrders.push(row)
-        return clone(row)
-      },
-      async findUnique({ where, select }) {
-        const r = t.sampleOrders.find((s) => match(s, where))
-        return r ? pick(r, select) : null
-      },
-      async findFirst({ where, select }) {
-        const r = t.sampleOrders.find((s) => match(s, where))
-        return r ? withRelations(r, select) : null
-      },
-      async findMany({ where, select, orderBy }) {
-        const rows = t.sampleOrders.filter((s) => match(s, where))
-        if (orderBy?.createdAt === 'desc') rows.sort((a, b) => b.createdAt - a.createdAt)
-        return rows.map((r) => pick(r, select))
-      },
-      async updateMany({ where, data }) {
-        if (hooks.forceCasMiss === 'sampleOrder.updateMany') return { count: 0 }
-        const rows = t.sampleOrders.filter((s) => match(s, where))
-        rows.forEach((r) => Object.assign(r, data))
-        return { count: rows.length }
-      },
-    },
-    sampleStage: {
-      async createMany({ data }) { guard('sampleStage.createMany'); data.forEach((d) => t.sampleStages.push({ id: nid(), startedAt: null, completedAt: null, ...d })); return { count: data.length } },
-      async updateMany({ where, data }) { const rows = t.sampleStages.filter((s) => match(s, where)); rows.forEach((r) => Object.assign(r, data)); return { count: rows.length } },
-    },
-    sampleEvent: { async create({ data }) { guard('sampleEvent.create'); const r = { id: nid(), ...data }; t.sampleEvents.push(r); return clone(r) } },
-    sampleQualityCheck: {
-      async create({ data }) { const r = { id: nid(), checkedAt: new Date(), ...data }; t.quality.push(r); return clone(r) },
-      async findFirst({ where }) {
-        const rows = t.quality.filter((q) => match(q, where)).sort((a, b) => b.checkedAt - a.checkedAt || (a.id < b.id ? 1 : -1))
-        return rows[0] ? clone(rows[0]) : null
-      },
-    },
-    sampleDispatch: {
-      async findUnique({ where }) { const r = t.dispatches.find((d) => d.sampleOrderId === where.sampleOrderId); return r ? clone(r) : null },
-      async upsert({ where, create, update }) {
-        const r = t.dispatches.find((d) => d.sampleOrderId === where.sampleOrderId)
-        if (r) { Object.assign(r, update); return clone(r) }
-        const n = { id: nid(), ...create }; t.dispatches.push(n); return clone(n)
-      },
-    },
-    sampleEvaluation: {
-      async create({ data }) {
-        if (t.evaluations.some((e) => e.sampleOrderId === data.sampleOrderId)) throw dup('sampleOrderId')
-        const r = { id: nid(), ...data }; t.evaluations.push(r); return clone(r)
-      },
-    },
-    sampleUpdate: {
-      async create({ data }) { const r = { id: nid(), publishedAt: null, publishedBy: null, occurredAt: new Date(), ...data }; t.updates.push(r); return clone(r) },
-      async findFirst({ where, select }) {
-        const r = t.updates.find((u) => match(u, where))
-        if (!r) return null
-        return pick(r, select)
-      },
-      async updateMany({ where, data }) { const rows = t.updates.filter((u) => match(u, where)); rows.forEach((r) => Object.assign(r, data)); return { count: rows.length } },
-    },
-    sampleMedia: { async updateMany({ where, data }) { const rows = t.media.filter((m) => match(m, where)); rows.forEach((r) => Object.assign(r, data)); return { count: rows.length } } },
-    sampleNotification: {
-      async findUnique({ where }) {
-        const r = t.notifications.find((n) => (where.idempotencyKey ? n.idempotencyKey === where.idempotencyKey : n.id === where.id))
-        return r ? clone(r) : null
-      },
-      async create({ data }) {
-        if (t.notifications.some((n) => n.idempotencyKey === data.idempotencyKey)) throw dup('idempotencyKey')
-        const r = { id: nid(), errorMessage: null, sentAt: new Date(), ...data }; t.notifications.push(r); return clone(r)
-      },
-      async update({ where, data }) { const r = t.notifications.find((n) => n.id === where.id); Object.assign(r, data); return clone(r) },
-      async updateMany({ where, data }) { const rows = t.notifications.filter((n) => match(n, where)); rows.forEach((r) => Object.assign(r, data)); return { count: rows.length } },
-    },
-    adminUser: { async findMany() { return clone(t.admins) } },
-    async $queryRawUnsafe(sql, year) {
-      if (!/crafttrack_sample_number_sequences/.test(sql)) throw new Error('unexpected raw query')
-      guard('allocate')
-      let row = t.sequences.find((s) => s.year === year)
-      if (!row) { row = { year, lastValue: 0 }; t.sequences.push(row) }
-      row.lastValue += 1
-      return [{ lastValue: row.lastValue }]
-    },
-  }
-
-  // Minimal relation loading for the customer view's select tree.
-  function withRelations(r, select) {
-    if (!select) return clone(r)
-    const out = {}
     for (const [k, v] of Object.entries(select)) {
-      if (v === true) out[k] = clone(r[k])
-      else if (k === 'stages') out.stages = t.sampleStages.filter((s) => s.sampleOrderId === r.id).sort((a, b) => a.sequence - b.sequence).map((s) => pick(s, v.select))
-      else if (k === 'updates') {
-        out.updates = t.updates.filter((u) => u.sampleOrderId === r.id && u.publishedAt != null).map((u) => {
-          const o = pick(u, v.select)
-          if (v.select.media) o.media = t.media.filter((m) => m.updateId === u.id && m.isPublished).map((m) => pick(m, v.select.media.select))
-          return o
-        })
+      if (v === true) out[k] = clone(row[k])
+      else if (REL[model]?.[k]) {
+        const { rel, rows, model: m2 } = related(model, row, k)
+        let list = rows.filter((r) => match(m2, r, v.where))
+        list = sortRows(list, v.orderBy)
+        if (v.take) list = list.slice(0, v.take)
+        const shaped = list.map((r) => project(m2, r, v.select ?? undefined))
+        out[k] = rel.many ? shaped : shaped[0] ?? null
       }
-      else if (k === 'dispatch') { const d = t.dispatches.find((x) => x.sampleOrderId === r.id); out.dispatch = d ? pick(d, v.select) : null }
-      else if (k === 'evaluation') { const e = t.evaluations.find((x) => x.sampleOrderId === r.id); out.evaluation = e ? pick(e, v.select) : null }
     }
     return out
   }
+  function includeAll(model, row, include) { // only used for admin detail (not exercised in unit tests)
+    const out = clone(row)
+    for (const [k, v] of Object.entries(include)) if (REL[model]?.[k]) out[k] = project(model, row, { [k]: v === true ? { select: undefined } : { select: undefined, ...v } })[k]
+    return out
+  }
+  function applyData(row, data) {
+    for (const [k, v] of Object.entries(data)) {
+      if (v && typeof v === 'object' && !(v instanceof Date) && 'increment' in v) row[k] = (row[k] ?? 0) + v.increment
+      else row[k] = v
+    }
+  }
 
+  function delegate(model) {
+    const [table, uniques, defaults] = MODELS[model]
+    const rows = () => t[table]
+    const checkUnique = (data) => { for (const keys of uniques) if (keys.every((k) => data[k] != null) && rows().some((r) => keys.every((k) => r[k] === data[k]))) throw dup(keys.join(',')) }
+    const create = ({ data }) => { guard(`${model}.create`); const row = { id: nid(), ...defaults(), ...clone(data) }; checkUnique(row); rows().push(row); return row }
+    return {
+      async create(args) { return clone(create(args)) },
+      async createMany({ data }) { guard(`${model}.createMany`); data.forEach((d) => create({ data: d })); return { count: data.length } },
+      async findUnique({ where, select, include }) { const r = rows().find((x) => match(model, x, where)); return r ? (include ? includeAll(model, r, include) : project(model, r, select)) : null },
+      async findFirst({ where, select, orderBy, include }) { const r = sortRows(rows().filter((x) => match(model, x, where)), orderBy)[0]; return r ? (include ? includeAll(model, r, include) : project(model, r, select)) : null },
+      async findMany({ where, select, orderBy, take } = {}) { let list = sortRows(rows().filter((x) => match(model, x, where)), orderBy); if (take) list = list.slice(0, take); return list.map((r) => project(model, r, select)) },
+      async count({ where } = {}) { return rows().filter((x) => match(model, x, where)).length },
+      async update({ where, data, select }) { const r = rows().find((x) => match(model, x, where)); if (!r) throw new Error('Record to update not found'); applyData(r, data); return project(model, r, select) },
+      async updateMany({ where, data }) {
+        if (hooks.forceCasMiss === `${model}.updateMany`) return { count: 0 }
+        const list = rows().filter((x) => match(model, x, where)); list.forEach((r) => applyData(r, data)); return { count: list.length }
+      },
+      async upsert({ where, create: c, update: u }) { const r = rows().find((x) => match(model, x, where)); if (r) { applyData(r, u); return clone(r) } return clone(create({ data: c })) },
+      async findUniqueOrThrow(args) { const r = await this.findUnique(args); if (!r) throw new Error(`No ${model} found`); return r },
+    }
+  }
+
+  const api = Object.fromEntries(Object.keys(MODELS).map((m) => [m, delegate(m)]))
+  api.$queryRawUnsafe = async (sql, year) => {
+    if (!/crafttrack_sample_number_sequences/.test(sql)) throw new Error('unexpected raw query')
+    guard('allocate')
+    let row = t.sequences.find((s) => s.year === year)
+    if (!row) { row = { id: nid(), year, lastValue: 0 }; t.sequences.push(row) }
+    row.lastValue += 1
+    return [{ lastValue: row.lastValue }]
+  }
+  // The guarded quantity statement: same predicate as the real SQL (dispatched + n <= requested, scoped to the order).
+  api.$executeRawUnsafe = async (sql, n, itemId, orderId) => {
+    if (sql !== GUARDED_SQL_PLACEHOLDER.sql) throw new Error('unexpected raw statement')
+    const item = t.items.find((i) => i.id === itemId && i.sampleOrderId === orderId)
+    if (!item || item.quantityDispatched + n > item.quantityRequested) return 0
+    item.quantityDispatched += n
+    return 1
+  }
   async function $transaction(fn) {
     const run = lock.then(async () => {
       const snapshot = clone(t)
@@ -161,6 +164,5 @@ export function makeFakeDb(opts = {}) {
     lock = run.catch(() => {})
     return run
   }
-
   return { db: { ...api, $transaction }, tables: t, hooks }
 }
