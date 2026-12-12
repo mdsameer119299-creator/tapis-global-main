@@ -55,17 +55,24 @@ export async function createSampleOrder(input: CreateSampleInput, deps: Deps = {
       },
     })
 
-    await tx.sampleItem.createMany({
-      data: input.items.map((i) => ({
-        sampleOrderId: sample.id,
-        sampleType: i.sampleType,
-        customTypeLabel: i.sampleType === 'CUSTOM' ? i.customTypeLabel ?? null : null,
-        productName: i.productName,
-        category: i.category ?? null,
-        specifications: i.specifications ?? null,
-        quantityRequested: i.quantityRequested,
-      })),
-    })
+    // One create per item (not createMany) so the new item ids come back in the SAME order as the input:
+    // the admin form uses them to attach the optional per-item photographs right after creation.
+    const items: Array<{ id: string }> = []
+    for (const i of input.items) {
+      const created = await tx.sampleItem.create({
+        data: {
+          sampleOrderId: sample.id,
+          sampleType: i.sampleType,
+          customTypeLabel: i.sampleType === 'CUSTOM' ? i.customTypeLabel ?? null : null,
+          productName: i.productName,
+          category: i.category ?? null,
+          specifications: i.specifications ?? null,
+          quantityRequested: i.quantityRequested,
+        },
+        select: { id: true },
+      })
+      items.push({ id: created.id })
+    }
 
     await tx.sampleStage.createMany({
       data: stagesFor(input.workflow).map((stage) => ({
@@ -89,6 +96,6 @@ export async function createSampleOrder(input: CreateSampleInput, deps: Deps = {
       },
     })
 
-    return { sample, customer }
+    return { sample, customer, items }
   })
 }

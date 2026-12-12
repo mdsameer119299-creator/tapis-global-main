@@ -18,6 +18,7 @@ export async function POST(request: Request) {
   if (!gate.ok) return gate.response
   const parsed = await parseJson(request, createSampleSchema)
   if (!parsed.ok) return parsed.response
-  const { sample } = await createSampleOrder({ ...parsed.data, actor: gate.actor })
-  return NextResponse.json({ ok: true, sample: { id: sample.id, sampleNumber: sample.sampleNumber } }, { status: 201 })
+  const { sample, items } = await createSampleOrder({ ...parsed.data, actor: gate.actor })
+  // `items` are the new item ids in the order they were submitted (used to attach optional photographs).
+  return NextResponse.json({ ok: true, sample: { id: sample.id, sampleNumber: sample.sampleNumber }, items }, { status: 201 })
 }

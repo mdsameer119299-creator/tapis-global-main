@@ -233,16 +233,14 @@ test('progress updates exist only in the six-stage workflow; draft until publish
 })
 
 // ── Ready Sample Dispatch rules ──────────────────────────────────────────────
-test('ready dispatch: Ready to Dispatch needs a photograph on EVERY item', async () => {
+test('ready dispatch: Ready to Dispatch needs at least one item; item photographs are OPTIONAL and never a gate', async () => {
   const fake = makeFakeDb()
   const { sample } = await newSample(fake, { workflow: 'READY_DISPATCH', items: [item('S1'), item('S2'), item('S3')] })
-  const its = fake.tables.items.filter((i) => i.sampleOrderId === sample.id)
-  assert.equal((await adv(fake, sample.id, 'READY_TO_DISPATCH')).code, 'PHOTO_REQUIRED')
-  await photo(fake, sample.id, its[0].id); await photo(fake, sample.id, its[1].id)
+  // No photograph on any item: the order still moves forward.
+  assert.equal(fake.tables.media.length, 0)
   const r = await adv(fake, sample.id, 'READY_TO_DISPATCH')
-  assert.equal(r.code, 'PHOTO_REQUIRED'); assert.match(r.message, /1 item/)
-  await photo(fake, sample.id, its[2].id)
-  assert.ok((await adv(fake, sample.id, 'READY_TO_DISPATCH')).ok)
+  assert.ok(r.ok, 'must progress without any photograph')
+  assert.notEqual(r.code, 'PHOTO_REQUIRED')
 })
 
 test('ready dispatch: Dispatched needs a dispatch AND a courier receipt on every dispatch; no preparation / quality stages exist', async () => {

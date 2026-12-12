@@ -42,7 +42,7 @@ const REL = {
     notifications: { table: 'notifications', local: 'id', foreign: 'sampleOrderId', many: true },
   },
   sampleItem: { media: { table: 'media', local: 'id', foreign: 'sampleItemId', many: true }, sampleOrder: { table: 'orders', local: 'sampleOrderId', foreign: 'id', many: false } },
-  sampleUpdate: { media: { table: 'media', local: 'id', foreign: 'updateId', many: true } },
+  sampleUpdate: { media: { table: 'media', local: 'id', foreign: 'updateId', many: true }, sampleOrder: { table: 'orders', local: 'sampleOrderId', foreign: 'id', many: false } },
   sampleMedia: { update: { table: 'updates', local: 'updateId', foreign: 'id', many: false }, sampleOrder: { table: 'orders', local: 'sampleOrderId', foreign: 'id', many: false } },
   sampleDispatch: {
     items: { table: 'dispatchItems', local: 'id', foreign: 'dispatchId', many: true },
@@ -134,6 +134,7 @@ export function makeFakeDb() {
         if (hooks.forceCasMiss === `${model}.updateMany`) return { count: 0 }
         const list = rows().filter((x) => match(model, x, where)); list.forEach((r) => applyData(r, data)); return { count: list.length }
       },
+      async deleteMany({ where } = {}) { guard(`${model}.deleteMany`); const doomed = rows().filter((x) => match(model, x, where)); for (const d of doomed) rows().splice(rows().indexOf(d), 1); return { count: doomed.length } },
       async upsert({ where, create: c, update: u }) { const r = rows().find((x) => match(model, x, where)); if (r) { applyData(r, u); return clone(r) } return clone(create({ data: c })) },
       async findUniqueOrThrow(args) { const r = await this.findUnique(args); if (!r) throw new Error(`No ${model} found`); return r },
     }

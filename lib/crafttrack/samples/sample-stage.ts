@@ -3,7 +3,7 @@ import { failure, getSampleDb, type Deps, type Failure } from './sample-types'
 
 export type AdvanceFailureCode =
   | 'NOT_FOUND' | 'CLOSED' | 'AT_FINAL_STAGE' | 'INVALID_TARGET'
-  | 'ITEMS_REQUIRED' | 'PHOTO_REQUIRED' | 'QUALITY_CHECK_REQUIRED'
+  | 'ITEMS_REQUIRED' | 'QUALITY_CHECK_REQUIRED'
   | 'DISPATCH_REQUIRED' | 'COURIER_DOCUMENT_REQUIRED' | 'USE_ENABLE_EVALUATION' | 'CONFLICT'
 
 export type AdvanceResult = { ok: true; from: SampleStageName; to: SampleStageName } | Failure<AdvanceFailureCode>
@@ -14,7 +14,7 @@ export type AdvanceResult = { ok: true; from: SampleStageName; to: SampleStageNa
  *   - CUSTOMER_REQUEST  Order Received -> Preparation        : at least one item;
  *   - CUSTOMER_REQUEST  Quality Check -> Ready for Dispatch : the LATEST quality check is PASS;
  *   - CUSTOMER_REQUEST  Ready for Dispatch -> Dispatched      : at least one dispatch recorded;
- *   - READY_DISPATCH    Samples Being Sent -> Ready to Dispatch : every item has an attached photograph;
+ *   - READY_DISPATCH    Samples Being Sent -> Ready to Dispatch : at least one item (item photographs are OPTIONAL, never a gate);
  *   - READY_DISPATCH    Ready to Dispatch -> Dispatched         : at least one dispatch, each with a courier receipt attached;
  *   - the last step (Client Evaluation / Client Review) is NOT a stage move: it is "enable evaluation", which has its own gate;
  *   - the change is a compare-and-set on the current stage, so two concurrent advances cannot both succeed. */
@@ -61,10 +61,6 @@ export async function advanceSampleStage(
     if (workflow === 'READY_DISPATCH' && from === 'SAMPLES_BEING_SENT') {
       const items = await tx.sampleItem.findMany({ where: { sampleOrderId: sample.id }, select: { id: true } })
       if (items.length < 1) return failure('ITEMS_REQUIRED', 'Add at least one sample item first.')
-      const withPhoto = await tx.sampleMedia.findMany({ where: { sampleOrderId: sample.id, kind: 'ITEM_PHOTO' }, select: { sampleItemId: true } })
-      const have = new Set(withPhoto.map((m) => m.sampleItemId))
-      const missing = items.filter((i) => !have.has(i.id)).length
-      if (missing > 0) return failure('PHOTO_REQUIRED', `Attach a photograph of the actual sample to ${missing} item${missing === 1 ? '' : 's'} before marking them Ready to Dispatch.`)
     }
     if (next === 'DISPATCHED') {
       const dispatches = await tx.sampleDispatch.findMany({ where: { sampleOrderId: sample.id }, select: { id: true } })

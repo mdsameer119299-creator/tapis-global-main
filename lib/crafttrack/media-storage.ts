@@ -1,4 +1,4 @@
-import { get, put } from '@vercel/blob'
+import { del, get, put } from '@vercel/blob'
 
 // Private production-update photos. Two interchangeable server-side drivers:
 //
@@ -102,4 +102,23 @@ export async function getPrivateMedia(
   if (!response.ok) throw new Error(`Supabase Storage read failed (${response.status}).`)
   if (!response.body) return null
   return { stream: response.body, contentType: response.headers.get('content-type') }
+}
+
+/** Deletes one private object. Best effort by design: the caller has already removed the database row, which is what
+ * makes the file unreachable, so a failure here is reported (false) and never throws. */
+export async function deletePrivateMedia(
+  config: Extract<MediaStorageConfig, { ok: true }>,
+  pathname: string,
+): Promise<boolean> {
+  try {
+    if (config.driver === 'vercel-blob') {
+      await del(pathname, { token: config.token })
+      return true
+    }
+    if (!isSafeObjectPath(pathname)) return false
+    const response = await fetch(`${config.baseUrl}/storage/v1/object/${config.bucket}/${pathname}`, { method: 'DELETE', headers: supabaseHeaders(config.serviceKey) })
+    return response.ok || response.status === 404
+  } catch {
+    return false
+  }
 }

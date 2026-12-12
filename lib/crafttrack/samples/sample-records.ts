@@ -151,3 +151,23 @@ export async function setSampleMediaPublished(input: { sampleOrderId: string; me
     return { ok: true, mediaId: media.id }
   })
 }
+
+export type RemoveMediaResult = { ok: true; blobPath: string } | Failure<'NOT_FOUND' | 'CLOSED'>
+
+/** Removes an ITEM photograph (never a progress-update photo or a courier receipt: those have their own rules).
+ * Allowed whether or not it was published; a removed photograph is no longer visible to anyone. Returns the stored
+ * path so the caller can delete the underlying private file (best effort: the row is gone either way, and every
+ * read goes through the row). The sample must belong to this order and must not be closed. */
+export async function removeSampleItemPhoto(input: { sampleOrderId: string; mediaId: string; actor: string }, deps: Deps = {}): Promise<RemoveMediaResult> {
+  const db = await getSampleDb(deps.db)
+  return db.$transaction(async (tx): Promise<RemoveMediaResult> => {
+    const sample = await tx.sampleOrder.findUnique({ where: { id: input.sampleOrderId }, select: { id: true, closedAt: true } })
+    if (!sample) return failure('NOT_FOUND', 'Sample order not found.')
+    if (sample.closedAt) return failure('CLOSED', 'This sample is closed.')
+    const media = await tx.sampleMedia.findFirst({ where: { id: input.mediaId, sampleOrderId: sample.id, kind: 'ITEM_PHOTO' }, select: { id: true, blobPath: true } })
+    if (!media) return failure('NOT_FOUND', 'Photograph not found.')
+    const gone = await tx.sampleMedia.deleteMany({ where: { id: media.id, sampleOrderId: sample.id, kind: 'ITEM_PHOTO' } })
+    if (gone.count !== 1) return failure('NOT_FOUND', 'Photograph not found.')
+    return { ok: true, blobPath: media.blobPath as string }
+  })
+}

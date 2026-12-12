@@ -2,6 +2,7 @@
 
 import { useState } from 'react'
 import { useRouter } from 'next/navigation'
+import ItemPhotoPicker from '@/components/crafttrack/samples/ItemPhotoPicker'
 import {
   nextSampleStage, reviewTitle, SAMPLE_TYPE_LABELS, SAMPLE_WORKFLOW_LABELS, sampleStageLabel, stagesFor,
   type SampleStageName, type SampleTypeName, type SampleWorkflowName,
@@ -45,7 +46,19 @@ export default function AdminSampleWorkspace({ sample }: { sample: Sample }) {
     const fd = new FormData(); fd.set('file', file); fd.set('kind', kind); fd.set('targetId', targetId)
     void call(`${base}/media`, 'POST', fd, 'Uploaded (private until you publish it).'); e.target.value = ''
   }
-  const MediaList = ({ media }: { media: any[] }) => (
+  // Optional item photographs: a chosen-but-not-yet-uploaded file per item, and which photograph is awaiting a remove confirmation.
+  const [pending, setPending] = useState<Record<string, File | null>>({})
+  const [confirmRemove, setConfirmRemove] = useState<string | null>(null)
+  async function uploadItemPhoto(itemId: string, replaceIds: string[]) {
+    const file = pending[itemId]; if (!file) return
+    const fd = new FormData(); fd.set('file', file); fd.set('kind', 'ITEM_PHOTO'); fd.set('targetId', itemId)
+    const done = replaceIds.length ? 'Replaced. The new photograph is private until you publish it.' : 'Uploaded (private until you publish it).'
+    // Upload the new file first; only then remove the old one, so a failed upload never leaves the item without its photograph.
+    if (!(await call(`${base}/media`, 'POST', fd, done))) return
+    for (const id of replaceIds) await call(`${base}/media/${id}`, 'DELETE', undefined, done)
+    setPending((p) => ({ ...p, [itemId]: null }))
+  }
+  const MediaList = ({ media, removable }: { media: any[]; removable?: boolean }) => (
     <ul className="flex flex-wrap gap-3 mt-2">
       {media.map((m) => (
         <li key={m.id} className="text-xs w-28">
@@ -54,6 +67,14 @@ export default function AdminSampleWorkspace({ sample }: { sample: Sample }) {
           <button disabled={busy} className={`${btn2} mt-1 w-full`} onClick={() => call(`${base}/media/${m.id}`, 'PATCH', { published: !m.isPublished }, m.isPublished ? 'Hidden from the customer.' : 'Now visible to the customer.')}>
             {m.isPublished ? 'Visible · hide' : 'Private · publish'}
           </button>
+          {removable && (confirmRemove === m.id ? (
+            <div className="flex gap-1 mt-1">
+              <button disabled={busy} className={`${btn2} flex-1`} onClick={async () => { setConfirmRemove(null); await call(`${base}/media/${m.id}`, 'DELETE', undefined, 'Photograph removed.') }}>Confirm</button>
+              <button disabled={busy} className={`${btn2} flex-1`} onClick={() => setConfirmRemove(null)}>Keep</button>
+            </div>
+          ) : (
+            <button disabled={busy} className={`${btn2} mt-1 w-full`} onClick={() => setConfirmRemove(m.id)}>Remove</button>
+          ))}
         </li>
       ))}
     </ul>
@@ -107,12 +128,19 @@ export default function AdminSampleWorkspace({ sample }: { sample: Sample }) {
                 <tr key={i.id} className="border-t border-ivory-k align-top">
                   <td className="py-2 pr-3">
                     <div>{i.productName}</div><div className="text-xs text-ink-m">{i.specifications}</div>
-                    {(
-                      <div className="mt-2">
-                        <label className="text-xs underline underline-offset-4 cursor-pointer">Attach photograph of the sample<input type="file" accept="image/*" className="sr-only" disabled={busy || closed} onChange={upload('ITEM_PHOTO', i.id)} /></label>
-                        <MediaList media={i.media} />
-                      </div>
-                    )}
+                    <div className="mt-2 flex flex-col gap-2">
+                      <MediaList media={i.media} removable={!closed} />
+                      {!closed && (
+                        <>
+                          <ItemPhotoPicker itemLabel={i.productName} file={pending[i.id] ?? null} onChange={(f) => setPending((p) => ({ ...p, [i.id]: f }))} disabled={busy} hasExisting={i.media.length > 0} />
+                          {pending[i.id] && (
+                            <button type="button" disabled={busy} className={`${btn2} self-start`} onClick={() => uploadItemPhoto(i.id, i.media.map((m: any) => m.id))}>
+                              {i.media.length > 0 ? 'Replace current photograph' : 'Upload this photograph'}
+                            </button>
+                          )}
+                        </>
+                      )}
+                    </div>
                   </td>
                   <td className="pr-3">{i.sampleType === 'CUSTOM' ? i.customTypeLabel : SAMPLE_TYPE_LABELS[i.sampleType as SampleTypeName]}</td>
                   <td className="pr-3">{i.quantityRequested}</td><td className="pr-3">{i.quantityDispatched}</td><td>{i.quantityRequested - i.quantityDispatched}</td>

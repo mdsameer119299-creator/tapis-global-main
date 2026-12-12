@@ -5,6 +5,7 @@ import { actorEmail, requireAdminSession } from '../require-admin-session'
 import { requireCustomerSession } from '../require-customer-session'
 import { putPrivateMedia, resolveMediaStorage } from '../media-storage'
 import { isSamplesEnabled, samplesDisabledResponse } from './feature-flag'
+import { validateSampleImageUpload } from './photo-rules'
 
 const STATUS: Record<string, number> = {
   NOT_FOUND: 404, ITEM_NOT_FOUND: 404, CONFLICT: 409, CLOSED: 409, ALREADY_SUBMITTED: 409, ALREADY_PUBLISHED: 409, ALREADY_DELIVERED: 409,
@@ -42,10 +43,9 @@ export async function parseJson<T>(request: Request, schema: ZodType<T>): Promis
   return { ok: true, data: parsed.data }
 }
 
-const IMAGE_TYPES = new Set(['image/jpeg', 'image/png', 'image/webp', 'image/avif', 'image/gif'])
-const MAX_FILE_BYTES = 8 * 1024 * 1024
-
-/** Validates and stores an uploaded image through the shared media-storage abstraction (same limits as production photos). */
+/** Validates and stores an uploaded image through the shared media-storage abstraction. Only JPG, JPEG, PNG and WebP are
+ * accepted, checked against the file's real signature (see photo-rules.ts, shared with the picker): GIF, AVIF and everything
+ * else is refused BEFORE anything is stored. */
 export async function storeSampleImage(sampleOrderId: string, file: unknown): Promise<{ ok: true; blobPath: string } | { ok: false; response: NextResponse }> {
   const storage = resolveMediaStorage()
   if (!storage.ok) {
@@ -53,8 +53,9 @@ export async function storeSampleImage(sampleOrderId: string, file: unknown): Pr
     return { ok: false, response: NextResponse.json({ ok: false, error: 'Private CraftTrack photo storage is not configured on this environment.' }, { status: 503 }) }
   }
   if (!file || !(file instanceof File)) return { ok: false, response: NextResponse.json({ ok: false, error: 'Choose an image to upload.' }, { status: 400 }) }
-  if (!IMAGE_TYPES.has(file.type)) return { ok: false, response: NextResponse.json({ ok: false, error: 'Use a JPG, PNG, WebP, AVIF or GIF image.' }, { status: 400 }) }
-  if (file.size > MAX_FILE_BYTES) return { ok: false, response: NextResponse.json({ ok: false, error: 'Each image must be 8MB or smaller.' }, { status: 400 }) }
+  const head = new Uint8Array(await file.slice(0, 16).arrayBuffer())
+  const problem = validateSampleImageUpload(file, head)
+  if (problem) return { ok: false, response: NextResponse.json({ ok: false, error: problem }, { status: 400 }) }
   try {
     const blob = await putPrivateMedia(storage, `crafttrack/sample-orders/${sampleOrderId}/${randomUUID()}-${file.name.replace(/[^a-zA-Z0-9._-]/g, '-')}`, file)
     return { ok: true, blobPath: blob.pathname }
