@@ -3,6 +3,7 @@
 import { useState } from 'react'
 import { useRouter } from 'next/navigation'
 import ItemPhotoPicker from '@/components/crafttrack/samples/ItemPhotoPicker'
+import { SAMPLE_PHOTO_ACCEPT } from '@/lib/crafttrack/samples/photo-rules'
 import {
   nextSampleStage, reviewTitle, SAMPLE_TYPE_LABELS, SAMPLE_WORKFLOW_LABELS, sampleStageLabel, stagesFor,
   type SampleStageName, type SampleTypeName, type SampleWorkflowName,
@@ -212,7 +213,7 @@ export default function AdminSampleWorkspace({ sample }: { sample: Sample }) {
             <p className="text-ink-s">{d.courierName} · AWB {d.trackingNumber} · sent {day(d.dispatchedAt)} · expected {day(d.expectedDeliveryAt)}</p>
             <p className="text-xs text-ink-m">{d.items.map((l: any) => `${l.quantity} × ${l.sampleItem.productName}`).join(', ')}</p>
             <div className="mt-2 flex flex-wrap gap-3 items-center">
-              {!closed && <label className="text-xs underline underline-offset-4 cursor-pointer">Attach courier receipt / AWB slip<input type="file" accept="image/*" className="sr-only" disabled={busy} onChange={upload('COURIER_DOCUMENT', d.id)} /></label>}
+              {!closed && <label className="text-xs underline underline-offset-4 cursor-pointer">Attach courier receipt / AWB slip (optional)<input type="file" accept={SAMPLE_PHOTO_ACCEPT} className="sr-only" disabled={busy} onChange={upload('COURIER_DOCUMENT', d.id)} /></label>}
               {!d.actualDeliveryAt && !closed && (stage === 'DISPATCHED' || stage === 'CLIENT_EVALUATION') && (
                 <span className="flex gap-2 items-center"><input aria-label="Delivered on" type="date" className={`${input} w-40`} value={deliveredOn[d.id] ?? new Date().toISOString().slice(0, 10)} onChange={(e) => setDeliveredOn({ ...deliveredOn, [d.id]: e.target.value })} /><button disabled={busy} className={btn2} onClick={() => call(`${base}/dispatches/${d.id}/delivered`, 'POST', { actualDeliveryAt: deliveredOn[d.id] ?? new Date().toISOString().slice(0, 10) }, 'Marked delivered.')}>Mark delivered</button></span>
               )}

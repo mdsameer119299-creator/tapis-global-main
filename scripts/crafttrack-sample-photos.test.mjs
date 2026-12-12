@@ -48,9 +48,7 @@ test('Ready Sample Dispatch: created and progresses to Dispatched with no photog
   assert.ok((await adv(fake, sample.id, 'READY_TO_DISPATCH')).ok)
   const d = await dispatch(fake, sample.id, items.map((i, n) => ({ sampleItemId: i.id, quantity: n + 2 })))
   assert.ok(d.ok)
-  // The courier receipt is a separate, existing rule (not a sample photograph) and is unchanged.
-  assert.equal((await adv(fake, sample.id, 'DISPATCHED')).code, 'COURIER_DOCUMENT_REQUIRED')
-  await R.registerSampleMedia({ sampleOrderId: sample.id, target: { kind: 'COURIER_DOCUMENT', dispatchId: d.dispatchId }, blobPath: 'crafttrack/sample-orders/x/slip.jpg', actor: 'a' }, { db: fake.db })
+  // Neither a photograph nor a courier receipt is required to dispatch.
   assert.ok((await adv(fake, sample.id, 'DISPATCHED')).ok)
   assert.equal(fake.tables.media.filter((m) => m.kind === 'ITEM_PHOTO').length, 0, 'finished with zero item photographs')
   const v = await customerView(fake, sample)

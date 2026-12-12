@@ -243,16 +243,15 @@ test('ready dispatch: Ready to Dispatch needs at least one item; item photograph
   assert.notEqual(r.code, 'PHOTO_REQUIRED')
 })
 
-test('ready dispatch: Dispatched needs a dispatch AND a courier receipt on every dispatch; no preparation / quality stages exist', async () => {
+test('ready dispatch: Dispatched needs a dispatch (a courier receipt is OPTIONAL); no preparation / quality stages exist', async () => {
   const fake = makeFakeDb()
   const { sample, items } = await readyOrder(fake)
   assert.equal((await adv(fake, sample.id, 'PREPARATION')).code, 'INVALID_TARGET')
   assert.equal((await adv(fake, sample.id, 'QUALITY_CHECK')).code, 'INVALID_TARGET')
   assert.equal((await adv(fake, sample.id, 'DISPATCHED')).code, 'DISPATCH_REQUIRED')
   const d1 = await dispatch(fake, sample.id, [{ sampleItemId: items[0].id, quantity: 2 }])
-  assert.equal((await adv(fake, sample.id, 'DISPATCHED')).code, 'COURIER_DOCUMENT_REQUIRED')
-  await doc(fake, sample.id, d1.dispatchId)
-  assert.ok((await adv(fake, sample.id, 'DISPATCHED')).ok)
+  assert.ok(d1.ok); assert.equal(fake.tables.media.filter((m) => m.kind === 'COURIER_DOCUMENT').length, 0, 'setup: no receipt exists')
+  assert.ok((await adv(fake, sample.id, 'DISPATCHED')).ok, 'Dispatched with no receipt')
   assert.equal((await adv(fake, sample.id, 'DISPATCHED')).code, 'AT_FINAL_STAGE')
 })
 
@@ -805,4 +804,97 @@ test('REGRESSION Customer Sample Request: six stages, progress updates carry onl
   assert.ok((await submit(fake, sample, { decision: 'APPROVED' })).ok)
   assertPersistedStagesValid(fake, sample.id, 'submitted')
   assert.ok(!SIX.concat(THREE).some((k) => /REVIS|REWORK|REDO/i.test(k)) && JSON.stringify(C.SAMPLE_DECISIONS) === '["APPROVED","NOT_APPROVED"]', 'no revision option')
+})
+
+// ── courier receipt / AWB slip is OPTIONAL in BOTH workflows ───────────────────
+for (const workflow of ['CUSTOMER_REQUEST', 'READY_DISPATCH']) {
+  const setup = async (fake, qty = 2) => {
+    if (workflow === 'READY_DISPATCH') { const r = await readyOrder(fake, [item('S1', qty)]); return r }
+    return requestOrderReady(fake, [item('Rug', qty)])
+  }
+  const receipts = (fake) => fake.tables.media.filter((m) => m.kind === 'COURIER_DOCUMENT')
+
+  test(`${workflow}: Dispatched with NO receipt; the dispatch keeps courier, AWB, dates unchanged`, async () => {
+    const fake = makeFakeDb()
+    const { sample, items } = await setup(fake)
+    const d = await dispatch(fake, sample.id, [{ sampleItemId: items[0].id, quantity: 2 }], { courierName: 'FedEx', trackingNumber: 'AWB-77', trackingUrl: 'https://t.example/77' })
+    assert.ok(d.ok); assert.equal(receipts(fake).length, 0)
+    const r = await adv(fake, sample.id, 'DISPATCHED')
+    assert.ok(r.ok, 'no receipt, no block'); assert.notEqual(r.code, 'COURIER_DOCUMENT_REQUIRED')
+    assert.equal(row(fake, sample.id).currentStage, 'DISPATCHED')
+    const dr = fake.tables.dispatches[0]
+    assert.equal(dr.courierName, 'FedEx'); assert.equal(dr.trackingNumber, 'AWB-77'); assert.equal(dr.trackingUrl, 'https://t.example/77'); assert.equal(+dr.dispatchedAt, +NOW)
+    assert.equal(receipts(fake).length, 0, 'nothing was created behind the scenes')
+  })
+
+  test(`${workflow}: Dispatched WITH a receipt still works, and the receipt is private until published`, async () => {
+    const fake = makeFakeDb()
+    const { sample, items } = await setup(fake)
+    const d = await dispatch(fake, sample.id, [{ sampleItemId: items[0].id, quantity: 2 }])
+    const slip = await doc(fake, sample.id, d.dispatchId); assert.ok(slip.ok)
+    assert.ok((await adv(fake, sample.id, 'DISPATCHED')).ok)
+    assert.equal(receipts(fake)[0].isPublished, false, 'private by default')
+  })
+
+  test(`${workflow}: receipt uploaded AFTER Dispatched; private, then published and hidden separately; customer sees it only when published`, async () => {
+    const fake = makeFakeDb()
+    const { sample, items } = await setup(fake)
+    const customerId = row(fake, sample.id).customerId
+    const view = () => V.getCustomerSampleView({ customerId, sampleNumber: sample.sampleNumber }, { db: fake.db })
+    const access = (mediaId) => V.getCustomerVisibleSampleMediaPath({ customerId, mediaId }, { db: fake.db })
+    const d = await dispatch(fake, sample.id, [{ sampleItemId: items[0].id, quantity: 2 }])
+    assert.ok((await adv(fake, sample.id, 'DISPATCHED')).ok)
+    let v = await view(); assert.equal(v.dispatches.length, 1); assert.deepEqual(v.dispatches[0].documents, [], 'no receipt, nothing shown, no placeholder')
+    const slip = await doc(fake, sample.id, d.dispatchId)
+    assert.ok(slip.ok, 'upload after Dispatched is accepted')
+    assert.equal(row(fake, sample.id).currentStage, 'DISPATCHED', 'uploading does not move the stage')
+    v = await view(); assert.deepEqual(v.dispatches[0].documents, [], 'uploaded but still private')
+    assert.equal(await access(slip.mediaId), null)
+    assert.ok((await R.setSampleMediaPublished({ sampleOrderId: sample.id, mediaId: slip.mediaId, published: true, actor: 'a' }, { db: fake.db })).ok)
+    v = await view(); assert.equal(v.dispatches[0].documents.length, 1); assert.ok(await access(slip.mediaId))
+    assert.ok((await R.setSampleMediaPublished({ sampleOrderId: sample.id, mediaId: slip.mediaId, published: false, actor: 'a' }, { db: fake.db })).ok)
+    v = await view(); assert.deepEqual(v.dispatches[0].documents, [], 'hidden again'); assert.equal(await access(slip.mediaId), null)
+    assert.ok(!JSON.stringify(v).includes('blobPath'))
+  })
+
+  test(`${workflow}: a receipt can be added to a second dispatch later; other dispatches are unaffected; other customers never see it`, async () => {
+    const fake = makeFakeDb()
+    const { sample, items } = await setup(fake, 4)
+    const d1 = await dispatch(fake, sample.id, [{ sampleItemId: items[0].id, quantity: 2 }])
+    const d2 = await dispatch(fake, sample.id, [{ sampleItemId: items[0].id, quantity: 2 }], { trackingNumber: 'AWB2' })
+    await doc(fake, sample.id, d1.dispatchId)
+    assert.ok((await adv(fake, sample.id, 'DISPATCHED')).ok, 'one dispatch has a receipt and the other does not')
+    const late = await doc(fake, sample.id, d2.dispatchId); assert.ok(late.ok)
+    assert.equal(receipts(fake).length, 2)
+    await R.setSampleMediaPublished({ sampleOrderId: sample.id, mediaId: late.mediaId, published: true, actor: 'a' }, { db: fake.db })
+    assert.equal(await V.getCustomerVisibleSampleMediaPath({ customerId: 'someone-else', mediaId: late.mediaId }, { db: fake.db }), null)
+    assert.equal(await V.getCustomerVisibleSampleMediaPath({ customerId: row(fake, sample.id).customerId, mediaId: receipts(fake)[0].id }, { db: fake.db }), null, 'the first receipt is still private')
+  })
+
+  test(`${workflow}: delivery confirmation and Client Review restrictions are unchanged without a receipt`, async () => {
+    const fake = makeFakeDb()
+    const { sample, items } = await setup(fake)
+    const enable = () => E.enableSampleEvaluation({ sampleOrderId: sample.id, actor: 'a' }, { db: fake.db, now: () => NOW })
+    assert.equal((await enable()).code, 'WRONG_STAGE', 'not before Dispatched')
+    const d = await dispatch(fake, sample.id, [{ sampleItemId: items[0].id, quantity: 1 }])
+    assert.ok((await adv(fake, sample.id, 'DISPATCHED')).ok)
+    assert.equal((await enable()).code, 'NOT_READY', 'quantity still to dispatch')
+    const d2 = await dispatch(fake, sample.id, [{ sampleItemId: items[0].id, quantity: 1 }])
+    assert.equal((await enable()).code, 'NOT_READY', 'undelivered dispatches')
+    assert.equal((await deliver(fake, sample.id, d.dispatchId, new Date(NOW.getTime() - 86400000))).code, 'INVALID', 'delivery date rule unchanged')
+    assert.ok((await deliver(fake, sample.id, d.dispatchId)).ok); assert.equal((await deliver(fake, sample.id, d.dispatchId)).code, 'ALREADY_DELIVERED')
+    assert.equal((await enable()).code, 'NOT_READY', 'one dispatch still undelivered')
+    assert.ok((await deliver(fake, sample.id, d2.dispatchId)).ok)
+    assert.ok((await enable()).ok); assert.equal(receipts(fake).length, 0, 'review enabled with no receipt anywhere')
+    const sub = await E.submitSampleEvaluation({ sampleOrderId: sample.id, customerId: row(fake, sample.id).customerId, decision: 'NOT_APPROVED' }, { db: fake.db, now: () => later(12) })
+    assert.ok(sub.ok); assert.ok(row(fake, sample.id).closedAt)
+    assert.equal((await doc(fake, sample.id, d.dispatchId)).code, 'CLOSED', 'a closed sample takes no more files')
+  })
+}
+
+test('the stage rule no longer mentions a courier receipt anywhere (server, UI)', () => {
+  const stage = readFileSync(resolve(ROOT, 'lib/crafttrack/samples/sample-stage.ts'), 'utf8')
+  assert.ok(!/COURIER_DOCUMENT|courier receipt \/ AWB slip to every/.test(stage.replace(/OPTIONAL, never a gate/, '')), 'no receipt rule left in the stage logic')
+  const ui = readFileSync(resolve(ROOT, 'components/crafttrack/samples/AdminSampleWorkspace.tsx'), 'utf8')
+  assert.ok(!/before marking the samples? Dispatched/i.test(ui)); assert.ok(/Attach courier receipt \/ AWB slip \(optional\)/.test(ui))
 })

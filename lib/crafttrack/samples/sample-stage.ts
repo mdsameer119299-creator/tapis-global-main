@@ -4,7 +4,7 @@ import { failure, getSampleDb, type Deps, type Failure } from './sample-types'
 export type AdvanceFailureCode =
   | 'NOT_FOUND' | 'CLOSED' | 'AT_FINAL_STAGE' | 'INVALID_TARGET'
   | 'ITEMS_REQUIRED' | 'QUALITY_CHECK_REQUIRED'
-  | 'DISPATCH_REQUIRED' | 'COURIER_DOCUMENT_REQUIRED' | 'USE_ENABLE_EVALUATION' | 'CONFLICT'
+  | 'DISPATCH_REQUIRED' | 'USE_ENABLE_EVALUATION' | 'CONFLICT'
 
 export type AdvanceResult = { ok: true; from: SampleStageName; to: SampleStageName } | Failure<AdvanceFailureCode>
 
@@ -15,7 +15,7 @@ export type AdvanceResult = { ok: true; from: SampleStageName; to: SampleStageNa
  *   - CUSTOMER_REQUEST  Quality Check -> Ready for Dispatch : the LATEST quality check is PASS;
  *   - CUSTOMER_REQUEST  Ready for Dispatch -> Dispatched      : at least one dispatch recorded;
  *   - READY_DISPATCH    Samples Being Sent -> Ready to Dispatch : at least one item (item photographs are OPTIONAL, never a gate);
- *   - READY_DISPATCH    Ready to Dispatch -> Dispatched         : at least one dispatch, each with a courier receipt attached;
+ *   - READY_DISPATCH    Ready to Dispatch -> Dispatched         : at least one dispatch (courier receipts / AWB slips are OPTIONAL, never a gate);
  *   - the last step (Client Evaluation / Client Review) is NOT a stage move: it is "enable evaluation", which has its own gate;
  *   - the change is a compare-and-set on the current stage, so two concurrent advances cannot both succeed. */
 export async function advanceSampleStage(
@@ -65,11 +65,6 @@ export async function advanceSampleStage(
     if (next === 'DISPATCHED') {
       const dispatches = await tx.sampleDispatch.findMany({ where: { sampleOrderId: sample.id }, select: { id: true } })
       if (dispatches.length < 1) return failure('DISPATCH_REQUIRED', 'Record the courier details and quantities for at least one dispatch first.')
-      if (workflow === 'READY_DISPATCH') {
-        const docs = await tx.sampleMedia.findMany({ where: { sampleOrderId: sample.id, kind: 'COURIER_DOCUMENT' }, select: { dispatchId: true } })
-        const have = new Set(docs.map((m) => m.dispatchId))
-        if (dispatches.some((d) => !have.has(d.id))) return failure('COURIER_DOCUMENT_REQUIRED', 'Attach the courier receipt / AWB slip to every dispatch before marking the samples Dispatched.')
-      }
     }
 
     const moved = await tx.sampleOrder.updateMany({ where: { id: sample.id, currentStage: from, closedAt: null }, data: { currentStage: next } })
