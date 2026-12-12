@@ -18,49 +18,33 @@ type StagePublishedEmailInput = {
   stageName: string
 }
 
-/** The one notification email v1 sends: a customer's order has moved to a
- * new stage, first publish only (see stages/[stageId]/publish/route.ts —
- * this function is called after the DB transaction commits, never inside
- * it, so a slow/failing mail provider can never block or roll back a
- * publish). Throws on failure — the caller catches, logs, and swallows. */
+/** Branded customer notification when a production order moves to a published stage. */
 export async function sendStagePublishedEmail(input: StagePublishedEmailInput): Promise<void> {
   const dashboardUrl = `${getCraftTrackBaseUrl()}/crafttrack/dashboard/${encodeURIComponent(input.journey.orderNumber)}`
-
-  const subject = `Your CraftTrack™ order has moved to a new stage`
-
+  const safeUrl = escapeHtml(dashboardUrl)
+  const subject = 'Your CraftTrack™ order has moved to a new stage'
+  const message = `Your order has moved to ${input.stageName}. The latest progress update and any newly published photographs are ready to view in CraftTrack.`
   const html = `
-<!DOCTYPE html>
-<html>
-<body style="margin:0;padding:0;font-family:Georgia,'Times New Roman',serif;background:#F8F4EE;">
-  <div style="max-width:480px;margin:0 auto;padding:32px 20px;">
-    <div style="background:#fff;border:1px solid #E0D3BC;overflow:hidden;">
-      <div style="background:#1A1310;padding:24px;text-align:center;">
-        <span style="font-family:Georgia,serif;font-size:19px;color:#C09B4A;">CraftTrack&trade;</span>
-      </div>
-      <div style="padding:28px;text-align:center;">
-        <p style="margin:0 0 10px;font-size:13px;color:#6B5545;">Order ${escapeHtml(input.journey.orderNumber)}</p>
-        <h1 style="margin:0 0 16px;font-size:22px;font-weight:normal;color:#1A1310;">${escapeHtml(input.stageName)}</h1>
-        <p style="margin:0 0 24px;font-size:15px;line-height:1.7;color:#3A2A20;">
-          Dear ${escapeHtml(input.journey.customerName)}, your order has moved to a new stage. New photos and an update from our team are ready to view.
-        </p>
-        <a href="${dashboardUrl}" style="display:inline-block;background:#1A1310;color:#EDD99A;padding:12px 28px;text-decoration:none;font-size:14px;">View your CraftTrack&trade;</a>
-      </div>
+<!DOCTYPE html><html><body style="margin:0;padding:0;background:#F8F4EE;font-family:Georgia,'Times New Roman',serif;color:#1A1310;">
+<div style="max-width:560px;margin:0 auto;padding:32px 18px;">
+  <div style="background:#fff;border:1px solid #E0D3BC;">
+    <div style="background:#1A1310;padding:26px;text-align:center;">
+      <div style="font-size:20px;letter-spacing:1px;color:#C09B4A;">TAPIS GLOBAL</div>
+      <div style="font-size:11px;letter-spacing:3px;color:#EDD99A;margin-top:5px;">CRAFTTRACK&trade;</div>
     </div>
+    <div style="padding:34px 30px;">
+      <p style="font-size:15px;line-height:1.7;margin:0 0 18px;">Dear ${escapeHtml(input.journey.customerName)},</p>
+      <p style="font-size:12px;letter-spacing:.3px;color:#8A7362;margin:0 0 10px;">Order ${escapeHtml(input.journey.orderNumber)}</p>
+      <h1 style="font-size:25px;font-weight:normal;line-height:1.3;margin:0 0 18px;">${escapeHtml(input.stageName)}</h1>
+      <p style="font-size:15px;line-height:1.8;color:#5B4A3D;margin:0;">${escapeHtml(message)}</p>
+      <p style="text-align:center;margin:30px 0 12px;"><a href="${safeUrl}" style="display:inline-block;background:#1A1310;color:#EDD99A;padding:14px 28px;text-decoration:none;font-size:14px;">View your CraftTrack&trade;</a></p>
+      <p style="font-size:12px;line-height:1.7;color:#8A7362;margin:18px 0 0;">You can sign in any time to follow your order milestones, updates and photographs.</p>
+    </div>
+    <div style="border-top:1px solid #E0D3BC;padding:18px 24px;background:#FBF8F3;text-align:center;font-size:11px;line-height:1.8;color:#1A1310;"><strong>TAPIS GLOBAL INTERNATIONAL PVT LTD</strong><br/><a href="https://www.tapisglobalinternational.com" style="color:#896828;text-decoration:none;letter-spacing:.2px;">www.tapisglobalinternational.com</a><br/><span style="font-size:10px;letter-spacing:1px;color:#9A866F;">CRAFTTRACK&trade;</span></div>
   </div>
-</body>
-</html>`
-
-  const text = `${input.journey.orderNumber} — ${input.stageName}\n\nDear ${input.journey.customerName}, your order has moved to a new stage.\n\nView your CraftTrack: ${dashboardUrl}`
-
-  // Sent via the shared Resend integration (RESEND_API_KEY /
-  // CRAFTTRACK_EMAIL_FROM), the same sender as the setup/invitation email —
-  // not Gmail SMTP, whose gmail.com sender was landing these in spam.
-  await sendCraftTrackEmail({
-    to: input.journey.customerEmail,
-    subject,
-    text,
-    html,
-  })
+</div></body></html>`
+  const text = `${input.journey.orderNumber} — ${input.stageName}\n\nDear ${input.journey.customerName},\n\n${message}\n\nView your CraftTrack™ order: ${dashboardUrl}\n\nTAPIS GLOBAL INTERNATIONAL PVT LTD\nwww.tapisglobalinternational.com\nCraftTrack™`
+  await sendCraftTrackEmail({ to: input.journey.customerEmail, subject, text, html })
 }
 
 type PasswordSetupEmailInput = {
@@ -93,7 +77,7 @@ export async function sendPasswordSetupEmail(input: PasswordSetupEmailInput): Pr
   <div style="max-width:480px;margin:0 auto;padding:32px 20px;">
     <div style="background:#fff;border:1px solid #E0D3BC;overflow:hidden;">
       <div style="background:#1A1310;padding:24px;text-align:center;">
-        <span style="font-family:Georgia,serif;font-size:19px;color:#C09B4A;">CraftTrack&trade;</span>
+        <div style="font-size:20px;letter-spacing:1px;color:#C09B4A;">TAPIS GLOBAL</div><div style="font-size:11px;letter-spacing:3px;color:#EDD99A;margin-top:5px;">CRAFTTRACK&trade;</div>
       </div>
       <div style="padding:28px;text-align:center;">
         <p style="margin:0 0 24px;font-size:15px;line-height:1.7;color:#3A2A20;">
@@ -135,16 +119,19 @@ export async function sendWelcomeEmail(input: WelcomeEmailInput): Promise<void> 
 
 Welcome to TAPIS GLOBAL CraftTrack — your private window into the making of your order.
 
-Set up your secure login to view production milestones, dated updates, photographs and dispatch information as they become available.
+Follow production milestones, dated updates, photographs and dispatch information as they become available.
 
-Activate your account: ${input.setupUrl}
+Activate your CraftTrack account: ${input.setupUrl}
 
-This one-time setup link expires in 24 hours. If you were not expecting this email, please contact TAPIS GLOBAL.`
+This secure one-time link expires in 24 hours. If you were not expecting this email, you can ignore it or contact TAPIS GLOBAL.`
   const html = `
 <!DOCTYPE html><html><body style="margin:0;padding:0;background:#F8F4EE;font-family:Georgia,'Times New Roman',serif;color:#1A1310;">
 <div style="max-width:560px;margin:0 auto;padding:32px 18px;">
   <div style="background:#fff;border:1px solid #E0D3BC;">
-    <div style="background:#1A1310;padding:26px;text-align:center;"><div style="font-size:20px;letter-spacing:1px;color:#C09B4A;">TAPIS GLOBAL</div><div style="font-size:11px;letter-spacing:3px;color:#EDD99A;margin-top:5px;">CRAFTTRACK</div></div>
+    <div style="background:#1A1310;padding:26px;text-align:center;">
+      <div style="font-size:20px;letter-spacing:1px;color:#C09B4A;">TAPIS GLOBAL</div>
+      <div style="font-size:11px;letter-spacing:3px;color:#EDD99A;margin-top:5px;">CRAFTTRACK&trade;</div>
+    </div>
     <div style="padding:34px 30px;">
       <p style="font-size:15px;line-height:1.7;">Dear ${name},</p>
       <h1 style="font-size:25px;font-weight:normal;line-height:1.25;">Your order has a story. Follow every step.</h1>
@@ -152,7 +139,7 @@ This one-time setup link expires in 24 hours. If you were not expecting this ema
       <p style="text-align:center;margin:30px 0;"><a href="${url}" style="display:inline-block;background:#1A1310;color:#EDD99A;padding:14px 28px;text-decoration:none;font-size:14px;">Activate your CraftTrack account</a></p>
       <p style="font-size:12px;line-height:1.7;color:#8A7362;">This secure one-time link expires in 24 hours. If you were not expecting this email, you can ignore it or contact TAPIS GLOBAL.</p>
     </div>
-    <div style="border-top:1px solid #E0D3BC;padding:18px 30px;text-align:center;font-size:11px;color:#8A7362;">TAPIS GLOBAL INTERNATIONAL PVT LTD</div>
+    <div style="border-top:1px solid #E0D3BC;padding:18px 24px;background:#FBF8F3;text-align:center;font-size:11px;line-height:1.8;color:#1A1310;"><strong>TAPIS GLOBAL INTERNATIONAL PVT LTD</strong><br/><a href="https://www.tapisglobalinternational.com" style="color:#896828;text-decoration:none;letter-spacing:.2px;">www.tapisglobalinternational.com</a><br/><span style="font-size:10px;letter-spacing:1px;color:#9A866F;">CRAFTTRACK&trade;</span></div>
   </div>
 </div></body></html>`
   await sendCraftTrackEmail({ to: input.customerEmail, subject, text, html })
@@ -203,7 +190,7 @@ export async function sendOrderSummaryEmail(input: OrderSummaryEmailInput): Prom
 <!DOCTYPE html><html><body style="margin:0;padding:0;background:#F8F4EE;font-family:Georgia,'Times New Roman',serif;color:#1A1310;">
 <div style="max-width:560px;margin:0 auto;padding:32px 18px;">
   <div style="background:#fff;border:1px solid #E0D3BC;">
-    <div style="background:#1A1310;padding:24px;text-align:center;"><div style="font-size:19px;color:#C09B4A;">TAPIS GLOBAL</div><div style="font-size:10px;letter-spacing:3px;color:#EDD99A;margin-top:5px;">CRAFTTRACK ORDER SUMMARY</div></div>
+    <div style="background:#1A1310;padding:24px;text-align:center;"><div style="font-size:19px;color:#C09B4A;">TAPIS GLOBAL</div><div style="font-size:11px;letter-spacing:3px;color:#EDD99A;margin-top:5px;">CRAFTTRACK&trade;</div></div>
     <div style="padding:30px;">
       <p style="font-size:14px;line-height:1.7;">Dear ${escapeHtml(input.customerName)},</p>
       <h1 style="font-size:23px;font-weight:normal;margin:0 0 8px;">Your order details</h1>
@@ -258,7 +245,7 @@ export async function sendProductionUpdateEmail(input: ProductionUpdateEmailInpu
 <!DOCTYPE html><html><body style="margin:0;padding:0;background:#F8F4EE;font-family:Georgia,'Times New Roman',serif;color:#1A1310;">
 <div style="max-width:560px;margin:0 auto;padding:32px 18px;">
   <div style="background:#fff;border:1px solid #E0D3BC;">
-    <div style="background:#1A1310;padding:24px;text-align:center;"><div style="font-size:19px;color:#C09B4A;">TAPIS GLOBAL</div><div style="font-size:10px;letter-spacing:3px;color:#EDD99A;margin-top:5px;">CRAFTTRACK PRODUCTION UPDATE</div></div>
+    <div style="background:#1A1310;padding:24px;text-align:center;"><div style="font-size:19px;color:#C09B4A;">TAPIS GLOBAL</div><div style="font-size:11px;letter-spacing:3px;color:#EDD99A;margin-top:5px;">CRAFTTRACK&trade;</div></div>
     <div style="padding:30px;">
       <p style="font-size:14px;line-height:1.7;">Dear ${escapeHtml(input.customerName)},</p>
       <p style="font-size:12px;color:#8A7362;">Order ${escapeHtml(input.orderNumber)} · ${escapeHtml(input.stageName)} · Work date: ${escapeHtml(date)}</p>
