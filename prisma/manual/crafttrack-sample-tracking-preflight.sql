@@ -5,14 +5,14 @@
 -- 1. Expect 0 rows: none of the new tables/types may already exist.
 SELECT c.relname AS already_exists
 FROM pg_class c JOIN pg_namespace n ON n.oid = c.relnamespace
-WHERE n.nspname = current_schema() AND c.relname IN ('crafttrack_sample_orders','crafttrack_sample_number_sequences','crafttrack_sample_stages','crafttrack_sample_updates','crafttrack_sample_media','crafttrack_sample_quality_checks','crafttrack_sample_dispatches','crafttrack_sample_evaluations','crafttrack_sample_events','crafttrack_sample_notifications');
+WHERE n.nspname = current_schema() AND c.relname IN ('crafttrack_sample_orders','crafttrack_sample_number_sequences','crafttrack_sample_items','crafttrack_sample_stages','crafttrack_sample_updates','crafttrack_sample_media','crafttrack_sample_quality_checks','crafttrack_sample_dispatches','crafttrack_sample_dispatch_items','crafttrack_sample_evaluations','crafttrack_sample_events','crafttrack_sample_notifications');
 
 SELECT t.typname AS type_already_exists
 FROM pg_type t JOIN pg_namespace n ON n.oid = t.typnamespace
 WHERE n.nspname = current_schema()
-  AND t.typname IN ('SampleStageKey','SampleStageStatus','SampleQualityResult','SampleEvaluationDecision','SampleEventType','SampleNotificationType','SampleNotificationStatus');
+  AND t.typname IN ('SampleWorkflow','SampleStageKey','SampleStageStatus','SampleType','SampleMediaKind','SampleQualityResult','SampleEvaluationDecision','SampleEventType','SampleNotificationType','SampleNotificationStatus');
 
--- 2. Expect 5 migrations recorded as applied (init, harden, admin_password_reset, production_updates, and NOT yet this one):
+-- 2. Expect exactly the 4 earlier migrations applied (init, harden, admin_password_reset, production_updates) and NO row for this one:
 SELECT migration_name, finished_at IS NOT NULL AS applied, rolled_back_at IS NULL AS not_rolled_back
 FROM _prisma_migrations ORDER BY migration_name;
 -- expect the 4 earlier migrations and no row for 20261212120000_crafttrack_sample_tracking.

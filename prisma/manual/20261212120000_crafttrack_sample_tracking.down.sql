@@ -1,6 +1,6 @@
 -- ROLLBACK of 20261212120000_crafttrack_sample_tracking. NOT run automatically.
 --
--- Drops only the 10 new sample tables and 7 new enums. Production tracking is
+-- Drops only the 12 new sample tables and 10 new enums. Production tracking is
 -- unaffected. Because it DESTROYS sample data, it refuses to run when any
 -- sample order exists unless you explicitly opt in for this transaction:
 --     SET LOCAL crafttrack.allow_sample_data_loss = 'yes';   (inside the BEGIN)
@@ -22,11 +22,13 @@ END $$;
 DROP TABLE IF EXISTS "crafttrack_sample_notifications";
 DROP TABLE IF EXISTS "crafttrack_sample_events";
 DROP TABLE IF EXISTS "crafttrack_sample_evaluations";
+DROP TABLE IF EXISTS "crafttrack_sample_dispatch_items";
+DROP TABLE IF EXISTS "crafttrack_sample_media";
 DROP TABLE IF EXISTS "crafttrack_sample_dispatches";
 DROP TABLE IF EXISTS "crafttrack_sample_quality_checks";
-DROP TABLE IF EXISTS "crafttrack_sample_media";
 DROP TABLE IF EXISTS "crafttrack_sample_updates";
 DROP TABLE IF EXISTS "crafttrack_sample_stages";
+DROP TABLE IF EXISTS "crafttrack_sample_items";
 DROP TABLE IF EXISTS "crafttrack_sample_orders";
 DROP TABLE IF EXISTS "crafttrack_sample_number_sequences";
 
@@ -35,7 +37,10 @@ DROP TYPE IF EXISTS "SampleNotificationType";
 DROP TYPE IF EXISTS "SampleEventType";
 DROP TYPE IF EXISTS "SampleEvaluationDecision";
 DROP TYPE IF EXISTS "SampleQualityResult";
+DROP TYPE IF EXISTS "SampleMediaKind";
+DROP TYPE IF EXISTS "SampleType";
 DROP TYPE IF EXISTS "SampleStageStatus";
 DROP TYPE IF EXISTS "SampleStageKey";
+DROP TYPE IF EXISTS "SampleWorkflow";
 
 COMMIT;

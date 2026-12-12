@@ -424,11 +424,22 @@ model AdminPasswordResetToken {
 // Sample Tracking — a workflow separate from bulk Production Tracking.
 //
 // Nothing here references Order, Journey, JourneyStage, ProductionUpdate or
-// Notification, and no existing table is altered. The six stages are a fixed
-// enum (not a template): a sample journey is always these six steps.
+// Notification, and no existing table is altered.
+//
+// TWO separate customer-facing workflows share these tables (SampleWorkflow):
+//   CUSTOMER_REQUEST — six stages: Order Received, Preparation, Quality Check,
+//                      Ready for Dispatch, Dispatched, Client Evaluation.
+//   READY_DISPATCH   — three stages (Ready Sample Dispatch): Samples Being Sent,
+//                      Ready to Dispatch, Dispatched; then Client Review.
+// No manufacturing, inventory, batches, catalogue or inspection booking.
 // There is deliberately NO revision / re-work concept anywhere: the customer's
 // final decision is APPROVED or NOT_APPROVED, once.
 // ─────────────────────────────────────────────────────────────────────────────
+
+enum SampleWorkflow {
+  CUSTOMER_REQUEST
+  READY_DISPATCH
+}
 
 enum SampleStageKey {
   ORDER_RECEIVED
@@ -437,12 +448,30 @@ enum SampleStageKey {
   READY_FOR_DISPATCH
   DISPATCHED
   CLIENT_EVALUATION
+  SAMPLES_BEING_SENT
+  READY_TO_DISPATCH
 }
 
 enum SampleStageStatus {
   PENDING
   IN_PROGRESS
   COMPLETE
+}
+
+enum SampleType {
+  MACHINE_MADE
+  HAND_TUFTED
+  HAND_KNOTTED
+  JUTE
+  COLOUR_YARN
+  MATERIAL
+  CUSTOM
+}
+
+enum SampleMediaKind {
+  UPDATE_PHOTO
+  ITEM_PHOTO
+  COURIER_DOCUMENT
 }
 
 enum SampleQualityResult {
@@ -461,8 +490,11 @@ enum SampleEventType {
   SAMPLE_CREATED
   STAGE_ADVANCED
   UPDATE_PUBLISHED
+  MEDIA_PUBLISHED
   QUALITY_CHECK_RECORDED
   DISPATCH_RECORDED
+  DISPATCH_DELIVERED
+  EVALUATION_REQUESTED
   EVALUATION_SUBMITTED
 }
 
@@ -483,38 +515,43 @@ model SampleOrder {
   id           String   @id @default(cuid())
   /// Human-facing number, e.g. TGI-SMP-2026-0001. Allocated from
   /// SampleNumberSequence inside the creation transaction — never user-supplied.
+  /// Both workflows draw from the same sequence.
   sampleNumber String   @unique
   customerId   String
   /// RESTRICT: a customer with sample history cannot be deleted out from
   /// under it (unlike bulk orders, which cascade).
   customer     Customer @relation(fields: [customerId], references: [id], onDelete: Restrict)
 
-  productName        String
-  productSlug        String?
-  category           String?
-  size               String?
-  quantity           Int     @default(1)
-  material           String?
-  colour             String?
-  designReference    String?
-  specificationNotes String?
+  workflow          SampleWorkflow
+  customerReference String?
+  notes             String?
 
-  currentStage SampleStageKey            @default(ORDER_RECEIVED)
+  /// Set by the server at creation; a CHECK keeps it within its workflow's stages.
+  currentStage       SampleStageKey
+  /// Atomic per-order counter for dispatch references (D01, D02, ...).
+  lastDispatchNumber Int            @default(0)
+
+  /// Admin enabled the client evaluation / review.
+  evaluationRequestedAt DateTime?
+  evaluationRequestedBy String?
   /// Set when the customer submits the final evaluation (either decision).
-  closedAt     DateTime?
-  outcome      SampleEvaluationDecision?
+  closedAt              DateTime?
+  outcome               SampleEvaluationDecision?
 
   createdAt DateTime @default(now())
   updatedAt DateTime @updatedAt
 
+  items         SampleItem[]
   stages        SampleStage[]
   updates       SampleUpdate[]
+  media         SampleMedia[]
   qualityChecks SampleQualityCheck[]
-  dispatch      SampleDispatch?
+  dispatches    SampleDispatch[]
   evaluation    SampleEvaluation?
   events        SampleEvent[]
   notifications SampleNotification[]
 
+  @@unique([id, workflow])
   @@index([customerId])
   @@index([currentStage])
   @@map("crafttrack_sample_orders")
@@ -530,6 +567,32 @@ model SampleNumberSequence {
   @@map("crafttrack_sample_number_sequences")
 }
 
+/// One sample line. quantityDispatched is changed only by a guarded atomic
+/// UPDATE in the same transaction as the dispatch lines; a CHECK guarantees
+/// 0 <= dispatched <= requested.
+model SampleItem {
+  id                 String      @id @default(cuid())
+  sampleOrderId      String
+  sampleOrder        SampleOrder @relation(fields: [sampleOrderId], references: [id], onDelete: Cascade)
+  sampleType         SampleType
+  customTypeLabel    String?
+  /// Sample name shown to the customer.
+  productName        String
+  category           String?
+  /// Short description / specifications shown to the customer.
+  specifications     String?
+  quantityRequested  Int
+  quantityDispatched Int         @default(0)
+  createdAt          DateTime    @default(now())
+  updatedAt          DateTime    @updatedAt
+
+  media         SampleMedia[]
+  dispatchItems SampleDispatchItem[]
+
+  @@index([sampleOrderId])
+  @@map("crafttrack_sample_items")
+}
+
 model SampleStage {
   id            String            @id @default(cuid())
   sampleOrderId String
@@ -541,14 +604,16 @@ model SampleStage {
   completedAt   DateTime?
 
   @@unique([sampleOrderId, stage])
-  @@index([sampleOrderId])
   @@map("crafttrack_sample_stages")
 }
 
+/// Progress updates: CUSTOMER_REQUEST workflow only (enforced by the composite
+/// foreign key + CHECK on `workflow`).
 model SampleUpdate {
   id            String         @id @default(cuid())
   sampleOrderId String
-  sampleOrder   SampleOrder    @relation(fields: [sampleOrderId], references: [id], onDelete: Cascade)
+  workflow      SampleWorkflow @default(CUSTOMER_REQUEST)
+  sampleOrder   SampleOrder    @relation(fields: [sampleOrderId, workflow], references: [id, workflow], onDelete: Cascade)
   stage         SampleStageKey
   title         String
   body          String
@@ -566,32 +631,46 @@ model SampleUpdate {
   @@map("crafttrack_sample_updates")
 }
 
+/// One private media table: update photos, item photographs, courier receipts.
+/// Files live behind lib/crafttrack/media-storage.ts and are streamed only
+/// through ownership-checked routes. Nothing is customer-visible until
+/// isPublished (admin action).
 model SampleMedia {
-  id          String       @id @default(cuid())
-  updateId    String
-  update      SampleUpdate @relation(fields: [updateId], references: [id], onDelete: Cascade)
-  /// Path inside the private media store (see lib/crafttrack/media-storage.ts).
-  blobPath    String
-  caption     String?
-  sortOrder   Int          @default(0)
-  isPublished Boolean      @default(false)
-  uploadedBy  String?
-  uploadedAt  DateTime     @default(now())
+  id            String          @id @default(cuid())
+  sampleOrderId String
+  sampleOrder   SampleOrder     @relation(fields: [sampleOrderId], references: [id], onDelete: Cascade)
+  kind          SampleMediaKind
+  updateId      String?
+  update        SampleUpdate?   @relation(fields: [updateId], references: [id], onDelete: Cascade)
+  sampleItemId  String?
+  sampleItem    SampleItem?     @relation(fields: [sampleItemId], references: [id], onDelete: Cascade)
+  dispatchId    String?
+  dispatch      SampleDispatch? @relation(fields: [dispatchId], references: [id], onDelete: Cascade)
+  /// Path inside the private media store.
+  blobPath      String
+  caption       String?
+  sortOrder     Int             @default(0)
+  isPublished   Boolean         @default(false)
+  publishedAt   DateTime?
+  publishedBy   String?
+  uploadedBy    String?
+  uploadedAt    DateTime        @default(now())
 
+  @@index([sampleOrderId])
   @@index([updateId])
+  @@index([sampleItemId])
+  @@index([dispatchId])
   @@map("crafttrack_sample_media")
 }
 
-/// Internal only — never selected by any customer-facing query.
+/// Internal only, CUSTOMER_REQUEST workflow only — never selected by any
+/// customer-facing query. A basic Pass / Fail; the latest record counts.
 model SampleQualityCheck {
   id            String              @id @default(cuid())
   sampleOrderId String
-  sampleOrder   SampleOrder         @relation(fields: [sampleOrderId], references: [id], onDelete: Cascade)
+  workflow      SampleWorkflow      @default(CUSTOMER_REQUEST)
+  sampleOrder   SampleOrder         @relation(fields: [sampleOrderId, workflow], references: [id, workflow], onDelete: Cascade)
   result        SampleQualityResult
-  dimensionsOk  Boolean
-  colourOk      Boolean
-  finishOk      Boolean
-  packagingOk   Boolean
   notes         String?
   checkedBy     String
   checkedAt     DateTime            @default(now())
@@ -600,23 +679,50 @@ model SampleQualityCheck {
   @@map("crafttrack_sample_quality_checks")
 }
 
+/// MANY per sample order (D01, D02, ...), each with its own courier details.
 model SampleDispatch {
-  id                String      @id @default(cuid())
-  sampleOrderId     String      @unique
-  sampleOrder       SampleOrder @relation(fields: [sampleOrderId], references: [id], onDelete: Cascade)
-  courierName       String
-  trackingNumber    String
-  trackingUrl       String?
-  dispatchedAt      DateTime
-  estimatedDelivery DateTime?
-  /// Shown to the customer once the sample is Dispatched.
-  customerNote      String?
-  recordedBy        String
-  updatedAt         DateTime    @updatedAt
+  id                 String      @id @default(cuid())
+  sampleOrderId      String
+  sampleOrder        SampleOrder @relation(fields: [sampleOrderId], references: [id], onDelete: Cascade)
+  dispatchNumber     Int
+  /// e.g. TGI-SMP-2026-0001-D01 (unique).
+  reference          String      @unique
+  courierName        String
+  /// AWB / tracking number.
+  trackingNumber     String
+  trackingUrl        String?
+  dispatchedAt       DateTime
+  expectedDeliveryAt DateTime?
+  actualDeliveryAt   DateTime?
+  customerNote       String?
+  recordedBy         String
+  createdAt          DateTime    @default(now())
+  updatedAt          DateTime    @updatedAt
 
+  items SampleDispatchItem[]
+  media SampleMedia[]
+
+  @@unique([sampleOrderId, dispatchNumber])
+  @@index([sampleOrderId])
   @@map("crafttrack_sample_dispatches")
 }
 
+model SampleDispatchItem {
+  id           String         @id @default(cuid())
+  dispatchId   String
+  dispatch     SampleDispatch @relation(fields: [dispatchId], references: [id], onDelete: Cascade)
+  sampleItemId String
+  /// RESTRICT: an item that has been shipped cannot be deleted.
+  sampleItem   SampleItem     @relation(fields: [sampleItemId], references: [id], onDelete: Restrict)
+  quantity     Int
+
+  @@unique([dispatchId, sampleItemId])
+  @@index([sampleItemId])
+  @@map("crafttrack_sample_dispatch_items")
+}
+
+/// Client Evaluation (six-stage) / Client Review (Ready Sample Dispatch). Scope
+/// is this order's dispatched items. Submitted once.
 model SampleEvaluation {
   id                    String                   @id @default(cuid())
   sampleOrderId         String                   @unique
@@ -632,17 +738,15 @@ model SampleEvaluation {
 }
 
 model SampleEvent {
-  id                String          @id @default(cuid())
-  sampleOrderId     String
-  sampleOrder       SampleOrder     @relation(fields: [sampleOrderId], references: [id], onDelete: Cascade)
-  type              SampleEventType
-  summary           String?
-  fromStage         SampleStageKey?
-  toStage           SampleStageKey?
-  visibleToCustomer Boolean         @default(false)
-  /// Admin email, customer email, or "system".
-  actor             String
-  occurredAt        DateTime        @default(now())
+  id            String          @id @default(cuid())
+  sampleOrderId String
+  sampleOrder   SampleOrder     @relation(fields: [sampleOrderId], references: [id], onDelete: Cascade)
+  type          SampleEventType
+  summary       String?
+  fromStage     SampleStageKey?
+  toStage       SampleStageKey?
+  actor         String
+  occurredAt    DateTime        @default(now())
 
   @@index([sampleOrderId, occurredAt])
   @@map("crafttrack_sample_events")
@@ -657,12 +761,12 @@ model SampleNotification {
   type           SampleNotificationType
   recipientEmail String
   subject        String
+  /// e.g. sample-dispatched:{dispatchId}. UNIQUE: a notification is logged once.
   idempotencyKey String                   @unique
   status         SampleNotificationStatus @default(PENDING)
   errorMessage   String?
   sentAt         DateTime                 @default(now())
 
   @@index([sampleOrderId])
-  @@index([updateId])
   @@map("crafttrack_sample_notifications")
 }
