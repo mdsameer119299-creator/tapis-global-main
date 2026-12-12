@@ -46,6 +46,16 @@ function logEmail(event: string, data: Record<string, unknown>) {
   console.info(`[enquiry-email] ${event}`, data)
 }
 
+/** Enquiry email (internal notification AND customer acknowledgement, both sent over SMTP) is sent ONLY by a
+ * Production deployment. Preview, Development, custom environments and local runs never send: the Preview
+ * shares the production SMTP credentials, and a public form must not mail real customers or company inboxes
+ * from a test deployment. Same convention as CraftTrack email (lib/crafttrack/resend-email.ts). */
+export function enquiryEmailEnabled(env: Record<string, string | undefined> = process.env): boolean {
+  return env.VERCEL_ENV === 'production'
+}
+
+export const ENQUIRY_EMAIL_SUPPRESSED_REASON = 'Enquiry email is disabled outside Production.'
+
 function isValidEmail(value: string): boolean {
   return /^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(value)
 }
@@ -149,6 +159,9 @@ function getNotifyEmails(): string[] {
 }
 
 function getTransporter() {
+  // Second line of defence: no SMTP transport is ever created outside Production.
+  if (!enquiryEmailEnabled()) return null
+
   const host = process.env.SMTP_HOST
   const port = Number(process.env.SMTP_PORT ?? 587)
   const user = process.env.SMTP_USER
@@ -222,6 +235,15 @@ export async function sendEnquiryEmail(opts: {
   fields: Record<string, string>
   attachment?: { filename: string; content: Buffer; contentType?: string }
 }): Promise<EnquiryEmailResult> {
+  if (!enquiryEmailEnabled()) {
+    // Nothing is sent, and nothing about the submission (addresses, fields) or the SMTP settings is logged.
+    logEmail('suppressed_non_production', { formType: opts.formType })
+    return {
+      internal: { kind: 'internal', to: '(none)', status: 'skipped', reason: ENQUIRY_EMAIL_SUPPRESSED_REASON },
+      acknowledgement: { kind: 'acknowledgement', to: '(none)', status: 'skipped', reason: ENQUIRY_EMAIL_SUPPRESSED_REASON },
+    }
+  }
+
   const transporter = getTransporter()
   if (!transporter) {
     throw new Error(

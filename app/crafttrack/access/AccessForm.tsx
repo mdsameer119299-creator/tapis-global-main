@@ -7,9 +7,9 @@ import Spinner from '@/components/crafttrack/Spinner'
 
 type Mode = 'lookup' | 'login'
 
-export default function AccessForm() {
+export default function AccessForm({ next = null, startWithAccount = false }: { next?: string | null; startWithAccount?: boolean }) {
   const router = useRouter()
-  const [mode, setMode] = useState<Mode>('lookup')
+  const [mode, setMode] = useState<Mode>(startWithAccount ? 'login' : 'lookup')
   const [orderNumber, setOrderNumber] = useState('')
   const [email, setEmail] = useState('')
   const [password, setPassword] = useState('')
@@ -43,7 +43,8 @@ export default function AccessForm() {
         return
       }
 
-      router.push('/crafttrack/dashboard')
+      // Password login returns to the page the customer was heading for; the order-number lookup is unchanged.
+      router.push(mode === 'login' && next ? next : '/crafttrack/dashboard')
       router.refresh()
     } catch {
       setError('Something went wrong. Please try again.')

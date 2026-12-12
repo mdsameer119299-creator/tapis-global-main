@@ -2,6 +2,7 @@ import Link from 'next/link'
 import { redirect } from 'next/navigation'
 import { prisma } from '@/lib/prisma'
 import { requireCustomerSessionOrRedirect } from '@/lib/crafttrack/require-customer-session'
+import { isSamplesEnabled } from '@/lib/crafttrack/samples/feature-flag'
 
 export const dynamic = 'force-dynamic'
 
@@ -35,6 +36,13 @@ export default async function CraftTrackDashboardPage() {
     <div className="px-6 py-14">
       <div className="max-w-3xl mx-auto">
         <h1 className="font-display text-2xl text-ink mb-8">Your orders</h1>
+        {isSamplesEnabled() && (
+          <p className="mb-8 text-sm">
+            <Link href="/crafttrack/dashboard/samples" className="underline underline-offset-4 text-ink-s">
+              Your samples
+            </Link>
+          </p>
+        )}
 
         {orders.length === 0 ? (
           <p className="text-sm text-ink-m">No orders yet — your CraftTrack™ journey will appear here once you place an order.</p>

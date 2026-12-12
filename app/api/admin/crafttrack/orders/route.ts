@@ -1,3 +1,4 @@
+import { resolveCustomerByEmail } from '@/lib/crafttrack/customer-email'
 import { NextResponse, type NextRequest } from 'next/server'
 import { prisma } from '@/lib/prisma'
 import { requireAdminSession, actorEmail } from '@/lib/crafttrack/require-admin-session'
@@ -69,11 +70,7 @@ export async function POST(request: NextRequest) {
         // Upsert-by-email, not blind create: two staff members creating an
         // order for the same repeat customer on the same day must not 500
         // on the Customer.email unique constraint.
-        const customer = await tx.customer.upsert({
-          where: { email: input.customer.email },
-          update: {},
-          create: { name: input.customer.name, email: input.customer.email },
-        })
+        const customer = await resolveCustomerByEmail(tx as never, { name: input.customer.name, email: input.customer.email })
         customerId = customer.id
       }
 

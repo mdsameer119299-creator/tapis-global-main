@@ -1,5 +1,5 @@
 import { NextResponse } from 'next/server'
-import { sendEnquiryEmail } from '@/lib/enquiry-email'
+import { enquiryEmailEnabled, sendEnquiryEmail } from '@/lib/enquiry-email'
 import {
   ENQUIRY_ACCEPTED_EXTENSIONS,
   ENQUIRY_ACCEPTED_MIME_TYPES,
@@ -203,6 +203,12 @@ export async function POST(req: Request) {
       parsed.fields.leadTemperature = server.temperature
       parsed.fields.scoreReasons = server.reasons.join('; ')
       parsed.fields.scoredBy = 'server'
+    }
+
+    // Outside Production the form still validates and answers normally, but no email of any kind is sent.
+    if (!enquiryEmailEnabled()) {
+      console.info('[enquiry] accepted; email suppressed outside Production', { formType: parsed.formType })
+      return NextResponse.json({ ok: true, emailSuppressed: true })
     }
 
     const delivery = await sendEnquiryEmail(parsed)

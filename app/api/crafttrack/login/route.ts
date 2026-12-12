@@ -1,3 +1,4 @@
+import { findCustomersByEmail } from '@/lib/crafttrack/customer-email'
 import { NextResponse, type NextRequest } from 'next/server'
 import { prisma } from '@/lib/prisma'
 import { verifyPassword } from '@/lib/crafttrack/password'
@@ -28,9 +29,9 @@ export async function POST(request: NextRequest) {
     return NextResponse.json({ ok: false, error: 'Too many attempts. Please try again later.' }, { status: 429 })
   }
 
-  let customer
+  let candidates: Array<{ id: string; email: string; passwordHash: string | null }>
   try {
-    customer = await prisma.customer.findUnique({ where: { email } })
+    candidates = await findCustomersByEmail(prisma as never, email)
   } catch (err) {
     console.error('[crafttrack] customer login lookup failed', err)
     return NextResponse.json({ ok: false, error: 'Something went wrong. Please try again.' }, { status: 500 })
@@ -41,7 +42,13 @@ export async function POST(request: NextRequest) {
   // target that customer's order-lookup path instead. Same generic
   // message for every failure mode: wrong email, wrong password, or no
   // password ever set up.
-  const valid = customer?.passwordHash ? await verifyPassword(password, customer.passwordHash) : false
+  // Normally one row. Older case-variant duplicates of the same mailbox are each tried, oldest first; the password
+  // itself decides which account opens, so one customer's password can never open a different customer.
+  let customer: { id: string } | null = null
+  let valid = false
+  for (const c of candidates) {
+    if (c.passwordHash && (await verifyPassword(password, c.passwordHash))) { customer = c; valid = true; break }
+  }
 
   if (!customer || !valid) {
     recordFailedLoginAttempt(ipKey)

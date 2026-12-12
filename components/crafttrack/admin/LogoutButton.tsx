@@ -20,7 +20,7 @@ export default function LogoutButton() {
       onClick={handleLogout}
       disabled={busy}
       aria-busy={busy}
-      className="text-2xs text-ink-m underline underline-offset-4 hover:text-ink focus-visible:ring-2 focus-visible:ring-gold/50 rounded-sm disabled:opacity-50"
+      className="text-2xs text-ink-m inline-flex min-h-[44px] items-center underline underline-offset-4 hover:text-ink focus-visible:ring-2 focus-visible:ring-gold/50 rounded-sm disabled:opacity-50"
     >
       Log out
     </button>

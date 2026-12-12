@@ -31,6 +31,20 @@ const CRAFTTRACK_TABLES = [
 ]
 const ALL_TABLES = [...CRAFTTRACK_TABLES, '_prisma_migrations'].sort()
 
+// Tables added by LATER migrations. Each of those migrations hardens its own tables
+// (ENABLE RLS + REVOKE from PUBLIC/anon/authenticated); the "tables added later" test below enforces it.
+const SAMPLE_TABLES = [
+  'crafttrack_sample_dispatch_items', 'crafttrack_sample_dispatches', 'crafttrack_sample_evaluations', 'crafttrack_sample_events',
+  'crafttrack_sample_items', 'crafttrack_sample_media', 'crafttrack_sample_notifications', 'crafttrack_sample_number_sequences',
+  'crafttrack_sample_orders', 'crafttrack_sample_quality_checks', 'crafttrack_sample_stages', 'crafttrack_sample_updates',
+]
+const LATER_MIGRATION_TABLES = {
+  '20261207090000_crafttrack_admin_password_reset': ['crafttrack_admin_password_reset_tokens'],
+  '20261207110000_crafttrack_production_updates_and_order_specs': ['crafttrack_production_update_media', 'crafttrack_production_updates'],
+  '20261212120000_crafttrack_sample_tracking': SAMPLE_TABLES,
+}
+const LATER_TABLES = Object.values(LATER_MIGRATION_TABLES).flat().sort()
+
 /** Remove -- and block comments, leaving 'string literals' (which may contain "--" or ";") intact. */
 function stripComments(sql) {
   let out = ''
@@ -70,10 +84,10 @@ const arrayLiteral = (body, name) => {
 const executeTemplates = (body) => [...body.matchAll(/EXECUTE format\('([^']+)'/g)].map((m) => m[1])
 
 // ── Table coverage ───────────────────────────────────────────────────────────
-test('covers exactly the 11 CraftTrack tables from schema.prisma / init, plus _prisma_migrations', () => {
+test('covers exactly the 11 original CraftTrack tables (init), plus _prisma_migrations; later tables are covered by their own migrations', () => {
   const fromSchema = [...read('prisma/schema.prisma').matchAll(/@@map\("(crafttrack_[a-z_]+)"\)/g)].map((m) => m[1]).sort()
   const fromInit = [...read(`${MIGRATIONS}/20260718182440_init/migration.sql`).matchAll(/CREATE TABLE "(crafttrack_[a-z_]+)"/g)].map((m) => m[1]).sort()
-  assert.deepEqual(fromSchema, CRAFTTRACK_TABLES)
+  assert.deepEqual(fromSchema, [...CRAFTTRACK_TABLES, ...LATER_TABLES].sort(), 'schema = 11 original tables + tables of later migrations (update LATER_MIGRATION_TABLES when adding one)')
   assert.deepEqual(fromInit, CRAFTTRACK_TABLES)
 
   const { blocks, statements } = parseMigration()
@@ -82,6 +96,22 @@ test('covers exactly the 11 CraftTrack tables from schema.prisma / init, plus _p
   assert.ok(enabled.every(Boolean), `top-level statements are only ENABLE ROW LEVEL SECURITY: ${statements.join(' | ')}`)
   assert.deepEqual([...enabled].sort(), CRAFTTRACK_TABLES, 'each CraftTrack table enabled exactly once')
   assert.deepEqual([...arrayLiteral(blocks[0], 'target_tables')].sort(), ALL_TABLES, 'privileges revoked on all 12 tables')
+})
+
+test('every table added by a later migration enables RLS and revokes PUBLIC, anon and authenticated in that same migration', () => {
+  for (const [dir, tables] of Object.entries(LATER_MIGRATION_TABLES)) {
+    const sql = stripComments(read(`${MIGRATIONS}/${dir}/migration.sql`))
+    const created = [...sql.matchAll(/CREATE TABLE "(crafttrack_[a-z_]+)"/g)].map((m) => m[1]).sort()
+    assert.deepEqual(created, [...tables].sort(), `${dir}: creates exactly its tables`)
+    for (const t of tables) {
+      assert.ok(sql.includes(`ALTER TABLE "${t}" ENABLE ROW LEVEL SECURITY`), `${dir}: RLS on ${t}`)
+      for (const role of ['PUBLIC', 'anon', 'authenticated']) {
+        const revoked = [...sql.matchAll(/REVOKE ALL ON TABLE\s+([^;]*?)\s+FROM\s+([A-Za-z_]+)\s*;/g)].some((m) => m[2] === role && m[1].includes(`"${t}"`))
+        assert.ok(revoked, `${dir}: REVOKE ALL on ${t} from ${role}`)
+      }
+    }
+    assert.doesNotMatch(sql, /\bCREATE POLICY\b|\bFORCE ROW LEVEL SECURITY\b|\bGRANT\b/i, `${dir}: no policies, FORCE or GRANT`)
+  }
 })
 
 test('RLS is enabled on all 12 tables (11 directly, _prisma_migrations where it exists)', () => {
