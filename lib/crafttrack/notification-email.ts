@@ -40,7 +40,7 @@ export async function sendStagePublishedEmail(input: StagePublishedEmailInput): 
       <p style="text-align:center;margin:30px 0 12px;"><a href="${safeUrl}" style="display:inline-block;background:#1A1310;color:#EDD99A;padding:14px 28px;text-decoration:none;font-size:14px;">View your CraftTrack&trade;</a></p>
       <p style="font-size:12px;line-height:1.7;color:#8A7362;margin:18px 0 0;">You can sign in any time to follow your order milestones, updates and photographs.</p>
     </div>
-    <div style="border-top:1px solid #E0D3BC;padding:18px 24px;background:#FBF8F3;text-align:center;font-size:11px;line-height:1.8;color:#1A1310;"><strong>TAPIS GLOBAL INTERNATIONAL PVT LTD</strong><br/><a href="https://www.tapisglobalinternational.com" style="color:#896828;text-decoration:none;letter-spacing:.2px;">www.tapisglobalinternational.com</a><br/><span style="font-size:10px;letter-spacing:1px;color:#9A866F;">CRAFTTRACK&trade;</span></div>
+    <div style="border-top:1px solid #E0D3BC;padding:24px 22px 22px;background:#FBF8F3;text-align:center;color:#1A1310;"><div style="font-size:14px;font-weight:700;letter-spacing:.45px;line-height:1.5;color:#2A1D16;">TAPIS GLOBAL INTERNATIONAL PVT LTD</div><div style="margin-top:7px;"><a href="https://www.tapisglobalinternational.com" style="color:#80601F;text-decoration:none;font-size:13px;font-weight:600;letter-spacing:.25px;line-height:1.7;">www.tapisglobalinternational.com</a></div><div style="margin-top:6px;font-size:11px;font-weight:600;letter-spacing:1.6px;color:#8A7659;line-height:1.6;">CRAFTTRACK&trade;</div></div>
   </div>
 </div></body></html>`
   const text = `${input.journey.orderNumber} — ${input.stageName}\n\nDear ${input.journey.customerName},\n\n${message}\n\nView your CraftTrack™ order: ${dashboardUrl}\n\nTAPIS GLOBAL INTERNATIONAL PVT LTD\nwww.tapisglobalinternational.com\nCraftTrack™`
@@ -86,7 +86,7 @@ export async function sendPasswordSetupEmail(input: PasswordSetupEmailInput): Pr
         <a href="${input.link}" style="display:inline-block;background:#1A1310;color:#EDD99A;padding:12px 28px;text-decoration:none;font-size:14px;">${escapeHtml(action)}</a>
         <p style="margin:24px 0 0;font-size:12px;color:#8A7362;">This link expires in 24 hours. If you didn't request this, you can ignore this email.</p>
       </div>
-      <div style="border-top:1px solid #E0D3BC;padding:18px 24px;background:#FBF8F3;text-align:center;font-size:11px;line-height:1.8;color:#1A1310;"><strong>TAPIS GLOBAL INTERNATIONAL PVT LTD</strong><br/><a href="https://www.tapisglobalinternational.com" style="color:#896828;text-decoration:none;letter-spacing:.2px;">www.tapisglobalinternational.com</a><br/><span style="font-size:10px;letter-spacing:1px;color:#9A866F;">CRAFTTRACK&trade;</span></div>
+      <div style="border-top:1px solid #E0D3BC;padding:24px 22px 22px;background:#FBF8F3;text-align:center;color:#1A1310;"><div style="font-size:14px;font-weight:700;letter-spacing:.45px;line-height:1.5;color:#2A1D16;">TAPIS GLOBAL INTERNATIONAL PVT LTD</div><div style="margin-top:7px;"><a href="https://www.tapisglobalinternational.com" style="color:#80601F;text-decoration:none;font-size:13px;font-weight:600;letter-spacing:.25px;line-height:1.7;">www.tapisglobalinternational.com</a></div><div style="margin-top:6px;font-size:11px;font-weight:600;letter-spacing:1.6px;color:#8A7659;line-height:1.6;">CRAFTTRACK&trade;</div></div>
     </div>
   </div>
 </body>
@@ -140,7 +140,7 @@ This secure one-time link expires in 24 hours. If you were not expecting this em
       <p style="text-align:center;margin:30px 0;"><a href="${url}" style="display:inline-block;background:#1A1310;color:#EDD99A;padding:14px 28px;text-decoration:none;font-size:14px;">Activate your CraftTrack&trade; account</a></p>
       <p style="font-size:12px;line-height:1.7;color:#8A7362;">This secure one-time link expires in 24 hours. If you were not expecting this email, you can ignore it or contact TAPIS GLOBAL.</p>
     </div>
-    <div style="border-top:1px solid #E0D3BC;padding:18px 24px;background:#FBF8F3;text-align:center;font-size:11px;line-height:1.8;color:#1A1310;"><strong>TAPIS GLOBAL INTERNATIONAL PVT LTD</strong><br/><a href="https://www.tapisglobalinternational.com" style="color:#896828;text-decoration:none;letter-spacing:.2px;">www.tapisglobalinternational.com</a><br/><span style="font-size:10px;letter-spacing:1px;color:#9A866F;">CRAFTTRACK&trade;</span></div>
+    <div style="border-top:1px solid #E0D3BC;padding:24px 22px 22px;background:#FBF8F3;text-align:center;color:#1A1310;"><div style="font-size:14px;font-weight:700;letter-spacing:.45px;line-height:1.5;color:#2A1D16;">TAPIS GLOBAL INTERNATIONAL PVT LTD</div><div style="margin-top:7px;"><a href="https://www.tapisglobalinternational.com" style="color:#80601F;text-decoration:none;font-size:13px;font-weight:600;letter-spacing:.25px;line-height:1.7;">www.tapisglobalinternational.com</a></div><div style="margin-top:6px;font-size:11px;font-weight:600;letter-spacing:1.6px;color:#8A7659;line-height:1.6;">CRAFTTRACK&trade;</div></div>
   </div>
 </div></body></html>`
   await sendCraftTrackEmail({ to: input.customerEmail, subject, text, html })
@@ -201,7 +201,7 @@ export async function sendOrderSummaryEmail(input: OrderSummaryEmailInput): Prom
       <p style="text-align:center;margin:28px 0;"><a href="${escapeHtml(dashboardUrl)}" style="display:inline-block;background:#1A1310;color:#EDD99A;padding:13px 26px;text-decoration:none;font-size:14px;">View your CraftTrack order</a></p>
       <p style="font-size:12px;line-height:1.7;color:#8A7362;">Please contact our team if any detail needs correction. Only the specifications listed above have been recorded; fields not supplied are intentionally omitted.</p>
     </div>
-    <div style="border-top:1px solid #E0D3BC;padding:18px 24px;background:#FBF8F3;text-align:center;font-size:11px;line-height:1.8;color:#1A1310;"><strong>TAPIS GLOBAL INTERNATIONAL PVT LTD</strong><br/><a href="https://www.tapisglobalinternational.com" style="color:#896828;text-decoration:none;letter-spacing:.2px;">www.tapisglobalinternational.com</a><br/><span style="font-size:10px;letter-spacing:1px;color:#9A866F;">CRAFTTRACK&trade;</span></div>
+    <div style="border-top:1px solid #E0D3BC;padding:24px 22px 22px;background:#FBF8F3;text-align:center;color:#1A1310;"><div style="font-size:14px;font-weight:700;letter-spacing:.45px;line-height:1.5;color:#2A1D16;">TAPIS GLOBAL INTERNATIONAL PVT LTD</div><div style="margin-top:7px;"><a href="https://www.tapisglobalinternational.com" style="color:#80601F;text-decoration:none;font-size:13px;font-weight:600;letter-spacing:.25px;line-height:1.7;">www.tapisglobalinternational.com</a></div><div style="margin-top:6px;font-size:11px;font-weight:600;letter-spacing:1.6px;color:#8A7659;line-height:1.6;">CRAFTTRACK&trade;</div></div>
   </div>
 </div></body></html>`
   await sendCraftTrackEmail({ to: input.customerEmail, subject, text, html })
@@ -256,7 +256,7 @@ export async function sendProductionUpdateEmail(input: ProductionUpdateEmailInpu
       ${estimate ? `<p style="font-size:12px;color:#8A7362;">Estimated date (subject to change): ${escapeHtml(estimate)}</p>` : ''}
       <p style="text-align:center;margin:28px 0;"><a href="${escapeHtml(dashboardUrl)}" style="display:inline-block;background:#1A1310;color:#EDD99A;padding:13px 26px;text-decoration:none;font-size:14px;">View your progress and photographs</a></p>
     </div>
-    <div style="border-top:1px solid #E0D3BC;padding:18px 24px;background:#FBF8F3;text-align:center;font-size:11px;line-height:1.8;color:#1A1310;"><strong>TAPIS GLOBAL INTERNATIONAL PVT LTD</strong><br/><a href="https://www.tapisglobalinternational.com" style="color:#896828;text-decoration:none;letter-spacing:.2px;">www.tapisglobalinternational.com</a><br/><span style="font-size:10px;letter-spacing:1px;color:#9A866F;">CRAFTTRACK&trade;</span></div>
+    <div style="border-top:1px solid #E0D3BC;padding:24px 22px 22px;background:#FBF8F3;text-align:center;color:#1A1310;"><div style="font-size:14px;font-weight:700;letter-spacing:.45px;line-height:1.5;color:#2A1D16;">TAPIS GLOBAL INTERNATIONAL PVT LTD</div><div style="margin-top:7px;"><a href="https://www.tapisglobalinternational.com" style="color:#80601F;text-decoration:none;font-size:13px;font-weight:600;letter-spacing:.25px;line-height:1.7;">www.tapisglobalinternational.com</a></div><div style="margin-top:6px;font-size:11px;font-weight:600;letter-spacing:1.6px;color:#8A7659;line-height:1.6;">CRAFTTRACK&trade;</div></div>
   </div>
 </div></body></html>`
   await sendCraftTrackEmail({ to: input.customerEmail, subject, text, html })

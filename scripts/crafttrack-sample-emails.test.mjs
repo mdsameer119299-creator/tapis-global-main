@@ -77,6 +77,15 @@ test('admin evaluation email is internal: no customer help footer, still links t
   assert.ok(hrefs(m.html).includes(E.adminSampleUrl('abc')))
 })
 
+test('customer sample emails use the premium, readable company footer and wider layout', async () => {
+  await dispatched(null)
+  const html = last().html
+  assert.match(html, /max-width:560px/)
+  assert.match(html, /font-size:14px;font-weight:700;letter-spacing:\.45px;line-height:1\.5;color:#2A1D16;">TAPIS GLOBAL INTERNATIONAL PVT LTD/)
+  assert.match(html, /font-size:13px;font-weight:600;letter-spacing:\.25px;line-height:1\.7;">www\.tapisglobalinternational\.com/)
+  assert.match(html, /font-size:11px;font-weight:600;letter-spacing:1\.6px;color:#806B4D/)
+})
+
 test('Preview safety routing is unchanged: delivered to the sink with the [STAGING → recipient] subject', async () => {
   await dispatched(null)
   const m = last()
