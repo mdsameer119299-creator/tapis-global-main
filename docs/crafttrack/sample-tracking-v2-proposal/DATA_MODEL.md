@@ -1,36 +1,46 @@
 # Sample Tracking v2 data model (PROPOSAL, for review; nothing applied)
 
-Order -> Items -> (Quality batches | Dispatch lines) ; Order -> Dispatches (D01, D02, ...) ; Order -> one Evaluation Request (fixes scope) -> one Evaluation.
+Scope: customer-visible tracking and the steps to fulfil and dispatch sample requests. NOT a manufacturing or inventory system.
 
-| Table | Purpose |
-|---|---|
-| sample_orders | The request: TGI-SMP-YYYY-NNNN, customer, six-stage `currentStage`, atomic `lastItemNumber` / `lastDispatchNumber` counters, closedAt/outcome. No product fields any more. |
-| sample_items | One per sample line: type (machine-made, hand-tufted, hand-knotted, jute, colour/yarn, material, custom), specs, `sourcing` (NEW_PREPARATION / EXISTING_READY), quantities requested / available / dispatched, status, and ready-sample details (source, location, description, condition). |
-| sample_quality_checks | Per ITEM (new-preparation only). A PASS batch adds `quantityPassed` to the item's available quantity. |
-| sample_dispatches | Many per order. `reference` TGI-SMP-2026-0001-D01..., courier, AWB, tracking URL, dispatched / expected / actual delivery dates. |
-| sample_dispatch_items | Item + quantity in each dispatch. |
-| sample_dispatch_media | Optional courier receipt / parcel photo (private, via media-storage abstraction). |
-| sample_evaluation_requests (+ _request_dispatches) | Admin requests evaluation; lists the delivered dispatches that are in scope. One per order. |
-| sample_evaluations | Customer decision APPROVED / NOT_APPROVED, optional rating and feedback; tied to the request. Once only. |
-| sample_updates / media / events / notifications / number_sequences / stages | As before; updates may reference an item, events reference item/dispatch, notifications reference dispatch (idempotency `sample-dispatched:{dispatchId}`). |
+```
+Customer (existing, RESTRICT)
+  └─ SampleOrder  TGI-SMP-YYYY-NNNN, six-stage currentStage, lastDispatchNumber, evaluationRequestedAt, closedAt/outcome
+       ├─ SampleItem[]        type, product, specs, NEW_PREPARATION | EXISTING_READY, quantityRequested, quantityDispatched
+       ├─ SampleStage[6]      PENDING | IN_PROGRESS | COMPLETE | NOT_REQUIRED
+       ├─ SampleQualityCheck[] PASS | FAIL + note (latest counts)
+       ├─ SampleUpdate[] ─ SampleMedia[]   progress updates + approved photos (draft until published)
+       ├─ SampleDispatch[]    TGI-SMP-2026-0001-D01, D02 ... courier, AWB, URL, dates, optional receipt (admin-only)
+       │    └─ SampleDispatchItem[]   item + quantity sent
+       ├─ SampleEvaluation    APPROVED | NOT_APPROVED, optional 1-5 rating, optional feedback; once
+       ├─ SampleEvent[]       audit trail (internal)
+       └─ SampleNotification[] email log with idempotency key
+```
+12 tables (was 10 in v1; the intermediate draft had 15), 9 enums. Cut vs. the previous draft: no QC checklist/batches/passed quantities, no "available" quantity, no item status or item-number counter, no ready-sample enums/location columns, no dispatch media table, no evaluation-request tables, no event/notification item links.
 
-## Quantities (per item)
-requested >= available >= dispatched >= 0 (DB CHECK). remaining-to-send = available - dispatched; still-to-prepare = requested - available.
-Dispatch creation runs in one transaction: compare-and-set `UPDATE item SET quantityDispatched = quantityDispatched + n WHERE quantityDispatched + n <= quantityAvailable`; 0 rows => rejected, rolled back. The CHECK is the last line of defence.
+## Quantities
+Per item: `quantityRequested`, `quantityDispatched`; remaining = requested - dispatched. DB CHECK: 0 <= dispatched <= requested. Creating a dispatch is one transaction: compare-and-set `quantityDispatched = quantityDispatched + n WHERE quantityDispatched + n <= quantityRequested`; a miss rolls everything back. Dispatch lines and the item counters change together, so they cannot drift.
 
-## Workflow (six stages kept; dispatch decoupled from preparation)
-1. Order Received: needs >= 1 item to advance.
-2. Preparation / 3. Quality Check: only new-preparation items. If EVERY item is EXISTING_READY, stages 2-3 are marked SKIPPED ("not required") and the order moves straight to Ready for Dispatch.
-4. Ready for Dispatch: every new-preparation item has >= 1 PASS batch (approved quality gate) and something is dispatchable.
-5. Dispatched: >= 1 dispatch recorded. Further dispatches can be added in this stage any time (no stage restart), until evaluation is requested.
-6. Client Evaluation: admin "Request evaluation" picks delivered dispatches (actual delivery date set). Customer sees and evaluates exactly those dispatches/items. Decision closes the order; no revision option; follow-up = new sample order.
+## Existing ready samples
+`sourcing = EXISTING_READY` with a required internal `readyNote` (where it is from, condition). No manufacturing job, no stock tracking. When ALL items are existing-ready, Preparation and Quality Check show **Not Required**; the order goes Order Received -> Ready for Dispatch. A mixed order uses all six stages normally.
+
+## Stage rules (server-enforced, one atomic transaction + audit event per change)
+1. Order Received: needs >= 1 item.
+2-3. Preparation, Quality Check: new-preparation items only. A basic Pass/Fail is recorded per order.
+4. Ready for Dispatch: if any item is NEW_PREPARATION, the latest quality check must be PASS.
+5. Dispatched: needs >= 1 dispatch. More dispatches (D02, D03...) can be added in this stage, any date, without restarting anything.
+6. Client Evaluation: admin "Request evaluation" requires >= 1 delivered dispatch (actual delivery date set). After that, no new dispatches.
+
+## Evaluation scope
+The customer evaluates the sample order, shown as its dispatched items with their dispatch references. They cannot evaluate another order's shipment (ownership check in every query). APPROVED or NOT_APPROVED is mandatory; rating (1-5) and feedback (<= 2000) optional; submitted once; closes the sample; no revision option; no automatic bulk order.
 
 ## Customer visibility
-Items (type, specs, quantities, status) and dispatches (reference, courier, AWB, link, dates, lines) are visible; quality checks, ready-source/location/condition, internal events and unpublished media are not.
+Visible: order number, items (type, product, specs, quantities), stages (including Not Required), published updates and photos, dispatches (reference, courier, AWB, link, dates, items and quantities), evaluation form. Never visible: quality checks, readyNote, receipt photo, audit events, unpublished media, other customers' data.
 
-## Decisions I need from you (defaults used above)
-1. Cap `available <= requested` (no over-supply per item). Say if you want spare stock allowed.
-2. All-existing-ready orders SKIP stages 2-3 (new SKIPPED status). Alternative: keep the one-stage-at-a-time rule and click through.
-3. No new dispatch after evaluation is requested (a later shipment = new sample order).
-4. Evaluation is per order, scoped to the delivered dispatches chosen at request time.
-5. Courier receipt/photo hidden from customer by default (per-file toggle).
+## Security / separation (unchanged)
+Feature flag `CRAFTTRACK_SAMPLES_ENABLED` default off; account-scope login only; RLS enabled, no policies, REVOKE from PUBLIC/anon/authenticated on all 12 tables; media only through the existing storage abstraction, streamed through ownership-checked routes; no existing table is altered; customer FK RESTRICT; numbering `TGI-SMP-YYYY-NNNN` from its own sequence with UNIQUE constraint.
+
+## Defaults I used (tell me if you want any changed)
+- Dispatch cannot exceed the requested quantity (no spare-stock concept).
+- No dispatch after evaluation is requested; a follow-up shipment is a new sample order.
+- In a mixed order, ready items ship once the order reaches Ready for Dispatch.
+- Courier receipt/photo is admin-only.
