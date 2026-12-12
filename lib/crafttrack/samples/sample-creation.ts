@@ -39,7 +39,7 @@ export async function createSampleOrder(input: CreateSampleInput, deps: Deps = {
       const c = await resolveCustomerByEmail(tx as never, { name: input.customer.name, email: input.customer.email })
       customerId = c.id
     }
-    const customer = await tx.customer.findUniqueOrThrow({ where: { id: customerId }, select: { id: true, name: true, email: true } })
+    const customer = await tx.customer.findUniqueOrThrow({ where: { id: customerId }, select: { id: true, name: true, email: true, passwordHash: true } })
 
     const sampleNumber = await allocateSampleNumber(tx, now)
     const firstStage = initialSampleStage(input.workflow)

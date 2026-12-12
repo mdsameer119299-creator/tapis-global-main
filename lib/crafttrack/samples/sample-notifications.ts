@@ -1,5 +1,8 @@
 import type { PrismaClient } from '@prisma/client'
 import { PENDING_LEASE_MS } from '../notification-lease'
+import { signCustomerPasswordSetupToken } from '../session'
+import { getCraftTrackBaseUrl } from '../base-url'
+import { sendWelcomeEmail } from '../notification-email'
 import { reviewTitle, sampleStageLabel, type SampleDecision, type SampleStageName, type SampleWorkflowName } from './constants'
 import {
   sampleDispatchedSubject,
@@ -21,7 +24,7 @@ export type DeliveryState = 'SENT' | 'FAILED' | 'SKIPPED'
 type LoggedInput = {
   sampleOrderId: string
   updateId?: string
-  type: 'UPDATE_PUBLISHED' | 'DISPATCHED' | 'EVALUATION_REQUESTED' | 'EVALUATION_SUBMITTED_ADMIN' | 'EVALUATION_SUBMITTED_CUSTOMER'
+  type: 'CUSTOMER_WELCOME' | 'UPDATE_PUBLISHED' | 'DISPATCHED' | 'EVALUATION_REQUESTED' | 'EVALUATION_SUBMITTED_ADMIN' | 'EVALUATION_SUBMITTED_CUSTOMER'
   recipientEmail: string
   idempotencyKey: string
   subject: string
@@ -94,6 +97,33 @@ export async function sendLoggedSampleEmail(input: LoggedInput, deps: { db?: Not
 
 async function getDb(db?: FullDb): Promise<FullDb> {
   return db ?? ((await import('@/lib/prisma')).prisma as unknown as FullDb)
+}
+
+/** First-time CraftTrack welcome for a newly created sample order. Sent only
+ * when the customer has not set a password. The notification is retryable. */
+export async function notifySampleWelcome(input: { sampleOrderId: string }, deps: { db?: FullDb } = {}): Promise<DeliveryState> {
+  try {
+    const db = await getDb(deps.db)
+    const s = await db.sampleOrder.findUnique({
+      where: { id: input.sampleOrderId },
+      select: { id: true, customer: { select: { id: true, name: true, email: true, passwordHash: true } } },
+    })
+    if (!s) return 'FAILED'
+    if (s.customer.passwordHash) return 'SKIPPED'
+    const token = await signCustomerPasswordSetupToken(s.customer.id)
+    const setupUrl = `${getCraftTrackBaseUrl()}/crafttrack/set-password?token=${encodeURIComponent(token)}`
+    return await sendLoggedSampleEmail({
+      sampleOrderId: s.id,
+      type: 'CUSTOMER_WELCOME',
+      recipientEmail: s.customer.email,
+      idempotencyKey: `sample-welcome:${s.id}`,
+      subject: 'Welcome to TAPIS GLOBAL CraftTrack',
+      send: () => sendWelcomeEmail({ customerName: s.customer.name, customerEmail: s.customer.email, setupUrl }),
+    }, { db })
+  } catch (err) {
+    console.error('[crafttrack] sample welcome notification failed', err)
+    return 'FAILED'
+  }
 }
 
 /** Customer email for a published progress update. Called after the publish
@@ -274,7 +304,8 @@ export async function retrySampleNotification(notificationId: string, deps: { db
   if (n.status === 'SENT') return { status: 400, body: { ok: false, error: 'Only a failed or interrupted notification can be retried.' } }
 
   let state: DeliveryState
-  if (n.type === 'UPDATE_PUBLISHED' && n.updateId) state = await notifySampleUpdatePublished({ sampleOrderId: n.sampleOrderId, updateId: n.updateId }, { db })
+  if (n.type === 'CUSTOMER_WELCOME') state = await notifySampleWelcome({ sampleOrderId: n.sampleOrderId }, { db })
+  else if (n.type === 'UPDATE_PUBLISHED' && n.updateId) state = await notifySampleUpdatePublished({ sampleOrderId: n.sampleOrderId, updateId: n.updateId }, { db })
   else if (n.type === 'DISPATCHED') state = await notifySampleDispatched({ sampleOrderId: n.sampleOrderId, dispatchId: n.idempotencyKey.replace(/^sample-dispatched:/, '') }, { db })
   else if (n.type === 'EVALUATION_REQUESTED') state = await notifySampleEvaluationRequested({ sampleOrderId: n.sampleOrderId }, { db })
   else if (n.type === 'EVALUATION_SUBMITTED_ADMIN') {
