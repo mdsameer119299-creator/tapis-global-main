@@ -1,3 +1,4 @@
+import { instrumentSampleEmail } from './sample-email-tracking'
 // The single Resend integration for CraftTrack transactional email.
 // Extracted unchanged from admin-password-reset-email.ts so the admin reset
 // email and the client setup/invitation email share one sender, one API key
@@ -53,6 +54,7 @@ export function applyCraftTrackFooterTypography(html: string): string {
 }
 
 export async function sendCraftTrackEmail({ to, subject, text, html }: CraftTrackEmail): Promise<void> {
+  const tracked = instrumentSampleEmail({ html, text })
   const apiKey = process.env.RESEND_API_KEY
   if (!apiKey) {
     throw new Error('CraftTrack Resend configuration is missing')
@@ -67,7 +69,7 @@ export async function sendCraftTrackEmail({ to, subject, text, html }: CraftTrac
       Authorization: `Bearer ${apiKey}`,
       'Content-Type': 'application/json',
     },
-    body: JSON.stringify({ from, to: [target.to], subject: target.subject, text, html: applyCraftTrackFooterTypography(html) }),
+    body: JSON.stringify({ from, to: [target.to], subject: target.subject, text: tracked.text, html: applyCraftTrackFooterTypography(tracked.html) }),
     cache: 'no-store',
   })
 
