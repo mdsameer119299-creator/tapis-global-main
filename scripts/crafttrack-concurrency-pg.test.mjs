@@ -125,11 +125,22 @@ const sleep = (ms) => new Promise((res) => setTimeout(res, ms))
 
 // ── helpers ────────────────────────────────────────────────────────────────
 let seq = 0
+const TEST_REFERENCE_ALPHABET = '23456789ABCDEFGHJKLMNPQRSTUVWXYZ'
+function testProductionReferenceCode(value) {
+  let n = value
+  let code = ''
+  for (let i = 0; i < 6; i++) {
+    code = TEST_REFERENCE_ALPHABET[n % TEST_REFERENCE_ALPHABET.length] + code
+    n = Math.floor(n / TEST_REFERENCE_ALPHABET.length)
+  }
+  return code
+}
 async function seedUpdate({ published = false } = {}) {
   seq++
   const template = await prisma.journeyTemplate.create({ data: { name: `T${seq}-${Date.now()}`, description: 'test' } })
   const customer = await prisma.customer.create({ data: { name: 'QA', email: `qa${seq}-${Date.now()}@example.com` } })
-  const order = await prisma.order.create({ data: { orderNumber: `TGI-T-${seq}-${Date.now()}`, customerId: customer.id } })
+  const orderNumber = `TGI-ORD-2026-${testProductionReferenceCode(seq)}`
+  const order = await prisma.order.create({ data: { orderNumber, customerId: customer.id } })
   const journey = await prisma.journey.create({ data: { orderId: order.id, journeyTemplateId: template.id, productName: 'Rug' } })
   const stage = await prisma.journeyStage.create({ data: { journeyId: journey.id, sequence: 1, draftName: 'Handcrafting' } })
   const update = await prisma.productionUpdate.create({ data: { stageId: stage.id, draftTitle: 'Week 1', draftBody: 'Weaving started.' } })
