@@ -784,6 +784,12 @@ model SampleNotification {
   attemptedAt    DateTime                 @default(now())
   /// Set ONLY when delivery succeeded (DB CHECK: status = SENT <=> sentAt IS NOT NULL).
   sentAt         DateTime?
+  /// Aggregate engagement from signed, notification-specific tracking links.
+  openedAt       DateTime?
+  openCount      Int                      @default(0)
+  clickedAt      DateTime?
+  clickCount     Int                      @default(0)
+  lastClickedAt  DateTime?
 
   @@index([sampleOrderId])
   @@map("crafttrack_sample_notifications")
