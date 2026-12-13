@@ -23,11 +23,13 @@ export default async function CustomerSamplesPage() {
           <ul className="grid gap-4">
             {samples.map((s) => (
               <li key={s.sampleNumber}>
-                <Link href={`/crafttrack/dashboard/samples/${s.sampleNumber}`} className="block bg-white border border-ivory-k rounded-sm p-4 focus-visible:ring-2 focus-visible:ring-gold/50">
+                <Link href={`/crafttrack/dashboard/samples/${s.sampleNumber}`} aria-label={`View progress for sample ${s.sampleNumber}`} className="group block bg-white border border-ivory-k rounded-sm p-5 transition-colors hover:border-gold focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-gold/50">
                   <p className="text-ink">{s.sampleNumber}</p>
                   <p className="text-2xs text-ink-m">{s.workflowLabel} · {s.itemCount} item{s.itemCount === 1 ? '' : 's'} · {s.stageLabel}</p>
                   {s.awaitingYourReview && <p className="text-2xs text-gold-d mt-1">Waiting for your review</p>}
                   {s.closed && <p className="text-2xs text-ink-m mt-1">{s.outcome === 'APPROVED' ? 'You approved this sample' : 'You did not approve this sample'}</p>}
+                  <span className="mt-3 inline-flex min-h-10 items-center gap-2 rounded-sm bg-ink px-4 text-xs font-medium text-gold-p group-hover:bg-gold group-hover:text-ink">View sample progress <span aria-hidden="true">→</span></span>
+                  <p className="mt-2 text-2xs text-ink-m">Select this sample to see its stages, photos and dispatch updates.</p>
                 </Link>
               </li>
             ))}
