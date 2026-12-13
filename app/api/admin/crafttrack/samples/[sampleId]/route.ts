@@ -57,7 +57,7 @@ export async function PATCH(request: Request, props: { params: Promise<{ sampleI
     }
     await tx.sampleOrder.update({ where: { id: sampleId }, data: details })
     return { ok: true as const }
-  })
+  }, { isolationLevel: 'Serializable' })
   if (!result.ok) return NextResponse.json({ ok: false, error: result.error }, { status: result.status })
   return NextResponse.json({ ok: true })
 }
