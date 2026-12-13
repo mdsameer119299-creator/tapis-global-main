@@ -27,20 +27,16 @@ export default async function CustomerSamplePage(props: { params: Promise<{ samp
     select: { id: true },
   })
   const actor = `customer:${session.customerId}`
-  const priorView = await prisma.sampleEvent.findFirst({
-    where: { sampleOrderId: sampleRecord.id, type: 'CUSTOMER_TRACKING_VIEWED', actor },
-    select: { id: true },
+  await prisma.sampleEvent.createMany({
+    data: [{
+      sampleOrderId: sampleRecord.id,
+      type: 'CUSTOMER_TRACKING_VIEWED',
+      summary: `Customer first viewed sample progress at stage ${sample.currentStageLabel}.`,
+      actor,
+      trackingViewKey: `customer-sample-view:${sampleRecord.id}:${session.customerId}`,
+    }],
+    skipDuplicates: true,
   })
-  if (!priorView) {
-    await prisma.sampleEvent.create({
-      data: {
-        sampleOrderId: sampleRecord.id,
-        type: 'CUSTOMER_TRACKING_VIEWED',
-        summary: `Customer first viewed sample progress at stage ${sample.currentStageLabel}.`,
-        actor,
-      },
-    })
-  }
 
   return (
     <div className="px-6 py-14">
