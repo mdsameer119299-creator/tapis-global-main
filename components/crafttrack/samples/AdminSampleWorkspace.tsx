@@ -323,6 +323,7 @@ export default function AdminSampleWorkspace({ sample }: { sample: Sample }) {
               <li key={n.id} className="border-t border-ivory-k pt-2">
                 <div className="flex flex-wrap items-center gap-x-2 gap-y-1"><strong>{n.type.replaceAll('_', ' ')}</strong><span>→ {n.recipientEmail}</span><span className={n.status === 'SENT' ? 'text-green-700' : n.status === 'FAILED' ? 'text-red-600' : 'text-amber-700'}>{n.status}</span><span className="text-ink-m">{n.sentAt ? `Sent ${day(n.sentAt)}` : `Attempted ${day(n.attemptedAt)}`}</span>
                 {n.status === 'FAILED' && <button className="underline" disabled={busy} onClick={() => call(`${base}/notifications/${n.id}/retry`, 'POST', undefined, 'Retry completed. Refresh to confirm delivery status.')}>Retry</button>}</div>
+                <p className="mt-1 text-2xs text-ink-m">Engagement: {n.openCount ?? 0} open event{n.openCount === 1 ? '' : 's'}{n.openedAt ? ` · First opened ${day(n.openedAt)}` : ' · Not opened'} · {n.clickCount ?? 0} click event{n.clickCount === 1 ? '' : 's'}{n.clickedAt ? ` · First clicked ${day(n.clickedAt)}` : ' · No tracked clicks'}</p>
                 {n.errorMessage && <p className="mt-1 text-red-600">Provider error: {n.errorMessage}</p>}
               </li>
             ))}</ul>
