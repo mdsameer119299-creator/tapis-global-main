@@ -58,7 +58,8 @@ export function runWithSampleEmailTracking<T>(notificationId: string, send: () =
 /** Adds signed, notification-specific open pixels and click redirects to HTML and text email. */
 export function instrumentSampleEmail<T extends { html: string; text: string }>(email: T): T {
   const active = context.getStore()
-  if (!active) return email
+  // Tracking is best-effort: a missing secret must never turn a notification delivery into a failure.
+  if (!active || !process.env.CRAFTTRACK_SESSION_SECRET || process.env.CRAFTTRACK_SESSION_SECRET.length < 32) return email
   const base = getCraftTrackBaseUrl()
   const openToken = makeToken({ notificationId: active.notificationId, action: 'open' })
   const openUrl = `${base}/api/crafttrack/sample-notifications/open?token=${encodeURIComponent(openToken)}`
