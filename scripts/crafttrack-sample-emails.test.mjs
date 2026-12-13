@@ -70,6 +70,25 @@ test('every customer email says sign-in is needed and carries the help footer', 
   }
 })
 
+test('customer approval and rejection emails have distinct, outcome-specific messaging', async () => {
+  await E.sendSampleEvaluationCustomerEmail({ customerName: 'Pat', customerEmail: 'pat@client.example', sampleNumber: 'TGI-SMP-2026-0009', decision: 'APPROVED' })
+  const approved = last()
+  assert.match(approved.subject, /^Congratulations — your sample is approved/)
+  assert.match(approved.html, /Congratulations! Your sample is approved/)
+  assert.match(approved.html, /production order/)
+  assert.match(approved.text, /confirm the final design, specifications, quantities, pricing and delivery timeline/)
+  assert.match(approved.html, /View sample &amp; production next steps|View sample & production next steps/)
+  assert.doesNotMatch(approved.html, /not approved|will be in touch if anything further is needed/i)
+
+  await E.sendSampleEvaluationCustomerEmail({ customerName: 'Pat', customerEmail: 'pat@client.example', sampleNumber: 'TGI-SMP-2026-0009', decision: 'NOT_APPROVED' })
+  const declined = last()
+  assert.match(declined.subject, /^Thank you for reviewing your sample/)
+  assert.match(declined.html, /Thank you for reviewing your sample/)
+  assert.match(declined.text, /not approved/)
+  assert.match(declined.text, /No production order will be initiated/)
+  assert.doesNotMatch(declined.html, /Congratulations|move forward with you|production next steps/i)
+})
+
 test('admin evaluation email is internal: no customer help footer, still links the admin page', async () => {
   await E.sendSampleEvaluationAdminEmail({ adminEmail: 'admin@x.example', sampleId: 'abc', sampleNumber: 'TGI-SMP-2026-0009', customerName: 'Pat', decision: 'APPROVED', rating: null })
   const m = last()
