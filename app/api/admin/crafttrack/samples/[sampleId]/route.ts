@@ -52,6 +52,7 @@ export async function PATCH(request: Request, props: { params: Promise<{ sampleI
       await tx.sampleStage.deleteMany({ where: { sampleOrderId: sampleId } })
       await tx.sampleOrder.update({ where: { id: sampleId }, data: { ...details, workflow, currentStage: nextFirst } })
       await tx.sampleStage.createMany({ data: stageDefs.map((s) => ({ sampleOrderId: sampleId, workflow, stage: s.stage, sequence: s.sequence, status: s.stage === nextFirst ? 'IN_PROGRESS' as const : 'PENDING' as const, startedAt: s.stage === nextFirst ? new Date() : null })) })
+      await tx.sampleEvent.create({ data: { sampleOrderId: sampleId, type: 'WORKFLOW_CHANGED', summary: `Workflow changed from ${current.workflow} to ${workflow} before progress began.`, actor: gate.actor } })
       return { ok: true as const }
     }
     await tx.sampleOrder.update({ where: { id: sampleId }, data: details })
