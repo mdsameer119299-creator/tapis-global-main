@@ -8,7 +8,7 @@ export const dynamic = 'force-dynamic'
 export default async function CustomersPage() {
   const customers = await prisma.customer.findMany({
     orderBy: { name: 'asc' },
-    include: { _count: { select: { orders: true } } },
+    include: { _count: { select: { orders: true, sampleOrders: true } } },
   })
 
   return (
@@ -30,7 +30,8 @@ export default async function CustomersPage() {
         columns={[
           { key: 'name', header: 'Name', render: (c) => c.name },
           { key: 'email', header: 'Email', render: (c) => c.email },
-          { key: 'orders', header: 'Orders', render: (c) => c._count.orders },
+          { key: 'productionOrders', header: 'Production orders', render: (c) => c._count.orders },
+          { key: 'sampleOrders', header: 'Sample orders', render: (c) => c._count.sampleOrders },
           {
             key: 'login',
             header: 'Login',
