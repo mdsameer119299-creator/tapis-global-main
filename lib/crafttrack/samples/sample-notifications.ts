@@ -314,7 +314,7 @@ export async function notifyCustomerOfSampleEvaluation(
     return await sendLoggedSampleEmail(
       {
         sampleOrderId: s.id, type: 'EVALUATION_SUBMITTED_CUSTOMER', recipientEmail: s.customer.email,
-        idempotencyKey: `sample-evaluation-customer:${s.id}`, subject: sampleEvaluationCustomerSubject(s.sampleNumber),
+        idempotencyKey: `sample-evaluation-customer:${s.id}`, subject: sampleEvaluationCustomerSubject(s.sampleNumber, input.decision),
         send: () => sendSampleEvaluationCustomerEmail({ customerName: s.customer.name, customerEmail: s.customer.email, sampleNumber: s.sampleNumber, decision: input.decision }),
       },
       { db },
