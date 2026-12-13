@@ -78,7 +78,7 @@ export const SAMPLE_TYPE_LABELS: Record<SampleTypeName, string> = {
   CUSTOM: 'Custom',
 }
 
-/** Per order: at most this many items (guards against runaway input). The admin form starts with three and can add more. */
+/** Per order: at most this many items (guards against runaway input). */
 export const MAX_SAMPLE_ITEMS = 50
 export const INITIAL_READY_ITEM_SLOTS = 3
 
@@ -92,26 +92,21 @@ export const reviewTitle = (workflow: SampleWorkflowName) => (workflow === 'READ
 
 // ── numbering ────────────────────────────────────────────────────────────────
 export const SAMPLE_NUMBER_PREFIX = 'TGI-SMP'
-// Keep existing sequential references valid while new references use a non-sequential six-character code.
-export const SAMPLE_NUMBER_PATTERN = /^TGI-SMP-\d{4}-(?:\d{4,}|[23456789ABCDEFGHJKLMNPQRSTUVWXYZ]{6})$/
-export const DISPATCH_REFERENCE_PATTERN = /^TGI-SMP-\d{4}-(?:\d{4,}|[23456789ABCDEFGHJKLMNPQRSTUVWXYZ]{6})-D\d{2,}$/
+const REFERENCE_ALPHABET = '23456789ABCDEFGHJKLMNPQRSTUVWXYZ'
 
-/** Legacy formatter retained for tests/tools that need to read historic sequential references. */
-export function formatSampleNumber(year: number, sequence: number): string {
-  if (!Number.isInteger(year) || year < 2000 || year > 2999) throw new Error('Invalid sample number year')
-  if (!Number.isInteger(sequence) || sequence < 1) throw new Error('Invalid sample number sequence')
-  return `${SAMPLE_NUMBER_PREFIX}-${year}-${String(sequence).padStart(4, '0')}`
-}
+/** Only the agreed random six-character public reference is valid. */
+export const SAMPLE_NUMBER_PATTERN = /^TGI-SMP-\d{4}-[23456789ABCDEFGHJKLMNPQRSTUVWXYZ]{6}$/
+export const DISPATCH_REFERENCE_PATTERN = /^TGI-SMP-\d{4}-[23456789ABCDEFGHJKLMNPQRSTUVWXYZ]{6}-D\d{2,}$/
 
-/** New customer-facing sample reference: year plus a random, non-sequential code. */
+/** New customer-facing sample reference: India business year plus a random code. */
 export function formatSampleReference(year: number, code: string): string {
   if (!Number.isInteger(year) || year < 2000 || year > 2999) throw new Error('Invalid sample number year')
-  if (!/^[23456789ABCDEFGHJKLMNPQRSTUVWXYZ]{6}$/.test(code)) throw new Error('Invalid sample reference code')
+  if (!new RegExp(`^[${REFERENCE_ALPHABET}]{6}$`).test(code)) throw new Error('Invalid sample reference code')
   return `${SAMPLE_NUMBER_PREFIX}-${year}-${code}`
 }
 export const isValidSampleNumber = (value: string) => SAMPLE_NUMBER_PATTERN.test(value)
 
-/** The single place a dispatch reference is built: <sample number>-D01, D02 ... (2 digits minimum). */
+/** Dispatches keep the sample reference and append D01, D02 ... (2 digits minimum). */
 export function formatDispatchReference(sampleNumber: string, dispatchNumber: number): string {
   if (!isValidSampleNumber(sampleNumber)) throw new Error('Invalid sample number')
   if (!Number.isInteger(dispatchNumber) || dispatchNumber < 1) throw new Error('Invalid dispatch number')
@@ -119,7 +114,7 @@ export function formatDispatchReference(sampleNumber: string, dispatchNumber: nu
 }
 export const isValidDispatchReference = (value: string) => DISPATCH_REFERENCE_PATTERN.test(value)
 
-// ── quantities and readiness (pure) ──────────────────────────────────────────
+// ── quantities and readiness ─────────────────────────────────────────────────
 export type ItemProgressLabel = 'AWAITING_DISPATCH' | 'PARTLY_DISPATCHED' | 'DISPATCHED' | 'DELIVERED'
 
 /** Customer-visible, item-level progress, from quantities in dispatches the customer can see. */
