@@ -90,6 +90,7 @@ export default function AdminSampleWorkspace({ sample }: { sample: Sample }) {
   const [deliveredOn, setDeliveredOn] = useState<Record<string, string>>({})
   const [customerReference, setCustomerReference] = useState(sample.customerReference ?? '')
   const [internalNotes, setInternalNotes] = useState(sample.notes ?? '')
+  const [workflowDraft, setWorkflowDraft] = useState<SampleWorkflowName>(sample.workflow as SampleWorkflowName)
   const [editingItemId, setEditingItemId] = useState<string | null>(null)
   const [itemDraft, setItemDraft] = useState({ productName: '', specifications: '', quantityRequested: '1' })
 
@@ -109,8 +110,15 @@ export default function AdminSampleWorkspace({ sample }: { sample: Sample }) {
         <p className="text-xs text-ink-m mb-3">Correct an internal reference or note. Customer name and email remain managed in the customer record.</p>
         <form className="grid gap-3" onSubmit={async (e) => {
           e.preventDefault()
-          if (await call(base, 'PATCH', { customerReference: customerReference.trim() || null, notes: internalNotes.trim() || null }, 'Sample details updated.')) router.refresh()
+          if (await call(base, 'PATCH', { customerReference: customerReference.trim() || null, notes: internalNotes.trim() || null, workflow: workflowDraft }, 'Sample details updated.')) router.refresh()
         }}>
+          <label className="grid gap-1 text-xs text-ink-m">Sample workflow
+            <select className={input} value={workflowDraft} onChange={(e) => setWorkflowDraft(e.target.value as SampleWorkflowName)} disabled={locked}>
+              <option value="READY_DISPATCH">Ready Sample Dispatch — 3 stages</option>
+              <option value="CUSTOMER_REQUEST">Sample Making — 6 stages</option>
+            </select>
+            <span className="text-2xs text-ink-m">You can correct the workflow before progress, updates, quality checks or dispatches are recorded.</span>
+          </label>
           <label className="grid gap-1 text-xs text-ink-m">Customer reference
             <input className={input} value={customerReference} onChange={(e) => setCustomerReference(e.target.value)} disabled={locked} maxLength={200} />
           </label>
@@ -315,6 +323,7 @@ export default function AdminSampleWorkspace({ sample }: { sample: Sample }) {
               <li key={n.id} className="border-t border-ivory-k pt-2">
                 <div className="flex flex-wrap items-center gap-x-2 gap-y-1"><strong>{n.type.replaceAll('_', ' ')}</strong><span>→ {n.recipientEmail}</span><span className={n.status === 'SENT' ? 'text-green-700' : n.status === 'FAILED' ? 'text-red-600' : 'text-amber-700'}>{n.status}</span><span className="text-ink-m">{n.sentAt ? `Sent ${day(n.sentAt)}` : `Attempted ${day(n.attemptedAt)}`}</span>
                 {n.status === 'FAILED' && <button className="underline" disabled={busy} onClick={() => call(`${base}/notifications/${n.id}/retry`, 'POST', undefined, 'Retry completed. Refresh to confirm delivery status.')}>Retry</button>}</div>
+                <p className="mt-1 text-2xs text-ink-m">Engagement: {n.openCount ?? 0} open event{n.openCount === 1 ? '' : 's'}{n.openedAt ? ` · First opened ${day(n.openedAt)}` : ' · Not opened'} · {n.clickCount ?? 0} click event{n.clickCount === 1 ? '' : 's'}{n.clickedAt ? ` · First clicked ${day(n.clickedAt)}` : ' · No tracked clicks'}</p>
                 {n.errorMessage && <p className="mt-1 text-red-600">Provider error: {n.errorMessage}</p>}
               </li>
             ))}</ul>
