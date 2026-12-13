@@ -73,6 +73,9 @@ export function instrumentSampleEmail<T extends { html: string; text: string }>(
   const html = email.html
     .replace(/href="(https:\/\/[^"]+)"/gi, (_match, href: string) => `href="${clickUrl(href)}"`)
     .replace(/<\/body>/i, `<img src="${openUrl}" width="1" height="1" alt="" style="display:none!important;width:1px;height:1px;border:0" /><\/body>`)
-  const text = email.text.replace(/https:\/\/[^\s<>]+/gi, (url) => clickUrl(url.replace(/[),.]+$/, '')) + (/[),.]+$/.test(url) ? url.match(/[),.]+$/)?.[0] ?? '' : '')
+  const text = email.text.replace(/https:\/\/[^\s<>]+/gi, (url) => {
+    const punctuation = url.match(/[),.]+$/)?.[0] ?? ''
+    return clickUrl(punctuation ? url.slice(0, -punctuation.length) : url) + punctuation
+  })
   return { ...email, html, text }
 }
