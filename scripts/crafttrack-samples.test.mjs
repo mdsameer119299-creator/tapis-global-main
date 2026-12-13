@@ -977,3 +977,25 @@ test('sample order edit schema accepts internal reference, notes and a valid wor
   assert.equal(S.updateSampleOrderSchema.safeParse({ workflow: 'UNKNOWN' }).success, false)
   assert.equal(S.updateSampleOrderSchema.safeParse({ workflow: 'READY_DISPATCH', customerName: 'Changed customer' }).success, false)
 })
+
+
+test('workflow correction is guarded transactionally and records an audit event', () => {
+  const route = readFileSync(resolve(ROOT, 'app/api/admin/crafttrack/samples/[sampleId]/route.ts'), 'utf8')
+  assert.match(route, /prisma\.\$transaction\(async \(tx\)/)
+  assert.match(route, /isolationLevel: 'Serializable'/)
+  assert.match(route, /current\.stages\.every/)
+  assert.match(route, /current\.updates\.length \|\| current\.qualityChecks\.length \|\| current\.dispatches\.length/)
+  assert.match(route, /type: 'WORKFLOW_CHANGED'/)
+  assert.match(route, /tx\.sampleStage\.deleteMany/)
+  assert.match(route, /tx\.sampleStage\.createMany/)
+})
+
+test('customer sample first-view activity uses a database unique key and conflict-safe insert', () => {
+  const page = readFileSync(resolve(ROOT, 'app/crafttrack/dashboard/samples/[sampleNumber]/page.tsx'), 'utf8')
+  const schema = readFileSync(resolve(ROOT, 'prisma/schema.prisma'), 'utf8')
+  const migration = readFileSync(resolve(ROOT, 'prisma/migrations/20261214100000_crafttrack_sample_engagement_tracking/migration.sql'), 'utf8')
+  assert.match(page, /sampleEvent\.createMany\([\s\S]*skipDuplicates: true/)
+  assert.match(page, /trackingViewKey: `customer-sample-view:/)
+  assert.match(schema, /trackingViewKey\s+String\?\s+@unique/)
+  assert.match(migration, /crafttrack_sample_events_trackingViewKey_key/)
+})
