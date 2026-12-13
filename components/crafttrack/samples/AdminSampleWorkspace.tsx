@@ -90,6 +90,7 @@ export default function AdminSampleWorkspace({ sample }: { sample: Sample }) {
   const [deliveredOn, setDeliveredOn] = useState<Record<string, string>>({})
   const [customerReference, setCustomerReference] = useState(sample.customerReference ?? '')
   const [internalNotes, setInternalNotes] = useState(sample.notes ?? '')
+  const [workflowDraft, setWorkflowDraft] = useState<SampleWorkflowName>(sample.workflow as SampleWorkflowName)
   const [editingItemId, setEditingItemId] = useState<string | null>(null)
   const [itemDraft, setItemDraft] = useState({ productName: '', specifications: '', quantityRequested: '1' })
 
@@ -109,8 +110,15 @@ export default function AdminSampleWorkspace({ sample }: { sample: Sample }) {
         <p className="text-xs text-ink-m mb-3">Correct an internal reference or note. Customer name and email remain managed in the customer record.</p>
         <form className="grid gap-3" onSubmit={async (e) => {
           e.preventDefault()
-          if (await call(base, 'PATCH', { customerReference: customerReference.trim() || null, notes: internalNotes.trim() || null }, 'Sample details updated.')) router.refresh()
+          if (await call(base, 'PATCH', { customerReference: customerReference.trim() || null, notes: internalNotes.trim() || null, workflow: workflowDraft }, 'Sample details updated.')) router.refresh()
         }}>
+          <label className="grid gap-1 text-xs text-ink-m">Sample workflow
+            <select className={input} value={workflowDraft} onChange={(e) => setWorkflowDraft(e.target.value as SampleWorkflowName)} disabled={locked}>
+              <option value="READY_DISPATCH">Ready Sample Dispatch — 3 stages</option>
+              <option value="CUSTOMER_REQUEST">Sample Making — 5 stages</option>
+            </select>
+            <span className="text-2xs text-ink-m">You can correct the workflow before progress, updates, quality checks or dispatches are recorded.</span>
+          </label>
           <label className="grid gap-1 text-xs text-ink-m">Customer reference
             <input className={input} value={customerReference} onChange={(e) => setCustomerReference(e.target.value)} disabled={locked} maxLength={200} />
           </label>
