@@ -760,8 +760,10 @@ model SampleEvent {
   summary       String?
   fromStage     SampleStageKey?
   toStage       SampleStageKey?
-  actor         String
-  occurredAt    DateTime        @default(now())
+  actor           String
+  /// Stable key used to record one first customer tracking view per sample/customer.
+  trackingViewKey String?         @unique
+  occurredAt      DateTime        @default(now())
 
   @@index([sampleOrderId, occurredAt])
   @@map("crafttrack_sample_events")
