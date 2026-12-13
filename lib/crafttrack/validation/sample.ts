@@ -27,6 +27,7 @@ export const createSampleSchema = z.object({
 export const updateSampleOrderSchema = z.object({
   customerReference: optionalText(200),
   notes: optionalText(2000),
+  workflow: z.enum(SAMPLE_WORKFLOWS).optional(),
 }).strict()
 
 export const updateSampleItemSchema = z.object({
