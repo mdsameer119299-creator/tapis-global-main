@@ -94,9 +94,17 @@ export const reviewTitle = (workflow: SampleWorkflowName) => (workflow === 'READ
 export const SAMPLE_NUMBER_PREFIX = 'TGI-SMP'
 const REFERENCE_ALPHABET = '23456789ABCDEFGHJKLMNPQRSTUVWXYZ'
 
-/** Only the agreed random six-character public reference is valid. */
-export const SAMPLE_NUMBER_PATTERN = /^TGI-SMP-\d{4}-[23456789ABCDEFGHJKLMNPQRSTUVWXYZ]{6}$/
-export const DISPATCH_REFERENCE_PATTERN = /^TGI-SMP-\d{4}-[23456789ABCDEFGHJKLMNPQRSTUVWXYZ]{6}-D\d{2,}$/
+/** New references use the agreed random code. Legacy parsing remains for old
+ * exports and historical references; the live database now rejects legacy writes. */
+export const SAMPLE_NUMBER_PATTERN = /^TGI-SMP-\d{4}-(?:\d{4,}|[23456789ABCDEFGHJKLMNPQRSTUVWXYZ]{6})$/
+export const DISPATCH_REFERENCE_PATTERN = /^TGI-SMP-\d{4}-(?:\d{4,}|[23456789ABCDEFGHJKLMNPQRSTUVWXYZ]{6})-D\d{2,}$/
+
+/** Legacy formatter retained only for reading/export compatibility. */
+export function formatSampleNumber(year: number, sequence: number): string {
+  if (!Number.isInteger(year) || year < 2000 || year > 2999) throw new Error('Invalid sample number year')
+  if (!Number.isInteger(sequence) || sequence < 1) throw new Error('Invalid sample number sequence')
+  return `${SAMPLE_NUMBER_PREFIX}-${year}-${String(sequence).padStart(4, '0')}`
+}
 
 /** New customer-facing sample reference: India business year plus a random code. */
 export function formatSampleReference(year: number, code: string): string {
