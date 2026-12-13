@@ -55,3 +55,18 @@ test('ordinary CraftTrack emails remain unchanged outside a sample notification 
   const email = { html: '<html><body>hello</body></html>', text: 'hello' }
   assert.deepEqual(T.instrumentSampleEmail(email), email)
 })
+
+
+test('missing tracking secret never blocks a customer notification from being sent', async () => {
+  const secret = process.env.CRAFTTRACK_SESSION_SECRET
+  delete process.env.CRAFTTRACK_SESSION_SECRET
+  try {
+    let output
+    await T.runWithSampleEmailTracking('notification-no-secret', async () => {
+      output = T.instrumentSampleEmail({ html: '<html><body>hello</body></html>', text: 'hello' })
+    })
+    assert.deepEqual(output, { html: '<html><body>hello</body></html>', text: 'hello' })
+  } finally {
+    process.env.CRAFTTRACK_SESSION_SECRET = secret
+  }
+})
