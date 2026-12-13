@@ -969,8 +969,11 @@ test('admin sample list offers Edit/Delete and deletion protects real customer h
   assert.match(workspace, /quantityRequested: Number\.parseInt\(itemDraft\.quantityRequested, 10\)/)
 })
 
-test('sample order edit schema accepts only internal reference and notes', () => {
+test('sample order edit schema accepts internal reference, notes and a valid workflow correction only', () => {
   assert.deepEqual(S.updateSampleOrderSchema.parse({ customerReference: 'PO-77', notes: 'Internal test note' }), { customerReference: 'PO-77', notes: 'Internal test note' })
+  assert.deepEqual(S.updateSampleOrderSchema.parse({ workflow: 'READY_DISPATCH' }), { workflow: 'READY_DISPATCH' })
+  assert.deepEqual(S.updateSampleOrderSchema.parse({ workflow: 'CUSTOMER_REQUEST' }), { workflow: 'CUSTOMER_REQUEST' })
   assert.equal(S.updateSampleOrderSchema.safeParse({ customerName: 'Changed customer' }).success, false)
-  assert.equal(S.updateSampleOrderSchema.safeParse({ workflow: 'READY_DISPATCH' }).success, false)
+  assert.equal(S.updateSampleOrderSchema.safeParse({ workflow: 'UNKNOWN' }).success, false)
+  assert.equal(S.updateSampleOrderSchema.safeParse({ workflow: 'READY_DISPATCH', customerName: 'Changed customer' }).success, false)
 })
