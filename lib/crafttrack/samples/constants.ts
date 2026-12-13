@@ -93,8 +93,8 @@ export const reviewTitle = (workflow: SampleWorkflowName) => (workflow === 'READ
 // ── numbering ────────────────────────────────────────────────────────────────
 export const SAMPLE_NUMBER_PREFIX = 'TGI-SMP'
 // Keep existing sequential references valid while new references use a non-sequential six-character code.
-export const SAMPLE_NUMBER_PATTERN = /^TGI-SMP-\\d{4}-(?:\\d{4,}|[23456789ABCDEFGHJKLMNPQRSTUVWXYZ]{6})$/
-export const DISPATCH_REFERENCE_PATTERN = /^TGI-SMP-\\d{4}-(?:\\d{4,}|[23456789ABCDEFGHJKLMNPQRSTUVWXYZ]{6})-D\\d{2,}$/
+export const SAMPLE_NUMBER_PATTERN = /^TGI-SMP-\d{4}-(?:\d{4,}|[23456789ABCDEFGHJKLMNPQRSTUVWXYZ]{6})$/
+export const DISPATCH_REFERENCE_PATTERN = /^TGI-SMP-\d{4}-(?:\d{4,}|[23456789ABCDEFGHJKLMNPQRSTUVWXYZ]{6})-D\d{2,}$/
 
 /** Legacy formatter retained for tests/tools that need to read historic sequential references. */
 export function formatSampleNumber(year: number, sequence: number): string {
