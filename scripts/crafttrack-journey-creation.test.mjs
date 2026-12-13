@@ -62,6 +62,14 @@ const STANDARD_STAGES = [
   { id: 'ts-3', name: 'Handcrafting in Progress', sequence: 3, description: null },
 ]
 
+// ── production order reference format ─────────────────────────────────────
+{
+  const { generateOrderNumber } = jiti('../lib/crafttrack/order-number.ts')
+  const references = Array.from({ length: 100 }, () => generateOrderNumber(new Date('2026-12-13T10:00:00Z')))
+  ok('production references use the branded year + six-character opaque code', references.every((value) => /^TGI-ORD-2026-[23456789ABCDEFGHJKLMNPQRSTUVWXYZ]{6}$/.test(value)))
+  ok('production references do not expose a sequential order count', new Set(references).size > 95)
+}
+
 // ── createJourneyWithStages ───────────────────────────────────────────────
 {
   const { createJourneyWithStages } = jiti('../lib/crafttrack/journey-creation.ts')

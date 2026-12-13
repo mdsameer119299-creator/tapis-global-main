@@ -60,20 +60,22 @@ async function requestOrderReady(fake, items = [item('Rug A', 5), item('Rug B', 
 }
 
 // ── numbering ────────────────────────────────────────────────────────────────
-test('sample number format is TGI-SMP-YYYY-NNNN', () => {
-  assert.equal(C.formatSampleNumber(2026, 1), 'TGI-SMP-2026-0001')
-  assert.equal(C.formatSampleNumber(2027, 123), 'TGI-SMP-2027-0123')
-  assert.equal(C.formatSampleNumber(2026, 12345), 'TGI-SMP-2026-12345')
-  for (const bad of ['SMP-2026-0001', 'TGI-2026-0001', 'TGI-SMP-26-0001', 'TGI-SMP-2026-001', 'tgi-smp-2026-0001']) assert.ok(!C.isValidSampleNumber(bad), bad)
+test('sample references use a non-sequential branded code while legacy references remain valid', () => {
+  assert.equal(C.formatSampleNumber(2026, 1), 'TGI-SMP-2026-0001', 'legacy formatter remains stable')
+  assert.equal(C.formatSampleReference(2026, 'K7P4Q9'), 'TGI-SMP-2026-K7P4Q9')
+  assert.ok(C.isValidSampleNumber('TGI-SMP-2026-0001'))
+  assert.ok(C.isValidSampleNumber('TGI-SMP-2026-K7P4Q9'))
+  for (const bad of ['SMP-2026-0001', 'TGI-2026-0001', 'TGI-SMP-26-0001', 'TGI-SMP-2026-001', 'TGI-SMP-2026-00000O', 'tgi-smp-2026-k7p4q9']) assert.ok(!C.isValidSampleNumber(bad), bad)
   assert.throws(() => C.formatSampleNumber(2026, 0))
+  assert.throws(() => C.formatSampleReference(2026, '000001'))
 })
 
-test('dispatch references are <sample number>-D01, D02 ... and validated', () => {
+test('dispatch references preserve both legacy and new sample reference formats', () => {
   assert.equal(C.formatDispatchReference('TGI-SMP-2026-0001', 1), 'TGI-SMP-2026-0001-D01')
-  assert.equal(C.formatDispatchReference('TGI-SMP-2026-0001', 12), 'TGI-SMP-2026-0001-D12')
-  assert.equal(C.formatDispatchReference('TGI-SMP-2026-0001', 100), 'TGI-SMP-2026-0001-D100')
-  assert.ok(C.isValidDispatchReference('TGI-SMP-2026-0001-D03'))
-  for (const bad of ['TGI-SMP-2026-0001', 'TGI-SMP-2026-0001-D1', 'SMP-2026-0001-D01', 'TGI-SMP-2026-0001-X01']) assert.ok(!C.isValidDispatchReference(bad), bad)
+  assert.equal(C.formatDispatchReference('TGI-SMP-2026-K7P4Q9', 12), 'TGI-SMP-2026-K7P4Q9-D12')
+  assert.equal(C.formatDispatchReference('TGI-SMP-2026-K7P4Q9', 100), 'TGI-SMP-2026-K7P4Q9-D100')
+  assert.ok(C.isValidDispatchReference('TGI-SMP-2026-K7P4Q9-D03'))
+  for (const bad of ['TGI-SMP-2026-K7P4Q9', 'TGI-SMP-2026-K7P4Q9-D1', 'SMP-2026-0001-D01', 'TGI-SMP-2026-K7P4Q9-X01']) assert.ok(!C.isValidDispatchReference(bad), bad)
   assert.throws(() => C.formatDispatchReference('bad', 1))
   assert.throws(() => C.formatDispatchReference('TGI-SMP-2026-0001', 0))
 })
@@ -83,12 +85,18 @@ test('the year comes from the creation date in Asia/Kolkata', () => {
   assert.equal(N.sampleNumberYear(new Date('2026-12-31T19:00:00Z')), 2027)
 })
 
-test('both workflows share ONE sequence per year; independent per year', async () => {
+test('both workflows allocate distinct opaque references; the internal sequence remains independent per year', async () => {
   const fake = makeFakeDb()
   const a = await newSample(fake, {}, new Date('2026-03-01T00:00:00Z'))
   const b = await newSample(fake, { workflow: 'READY_DISPATCH' }, new Date('2026-04-01T00:00:00Z'))
   const c = await newSample(fake, {}, new Date('2027-01-05T00:00:00Z'))
-  assert.deepEqual([a, b, c].map((x) => x.sample.sampleNumber), ['TGI-SMP-2026-0001', 'TGI-SMP-2026-0002', 'TGI-SMP-2027-0001'])
+  const refs = [a, b, c].map((x) => x.sample.sampleNumber)
+  assert.equal(new Set(refs).size, 3)
+  assert.ok(refs[0].startsWith('TGI-SMP-2026-'))
+  assert.ok(refs[1].startsWith('TGI-SMP-2026-'))
+  assert.ok(refs[2].startsWith('TGI-SMP-2027-'))
+  assert.ok(refs.every(C.isValidSampleNumber))
+  assert.deepEqual(fake.tables.sequences.map((row) => [row.year, row.lastValue]).sort(), [[2026, 2], [2027, 1]])
 })
 
 test('simultaneous creations (both workflows) never produce duplicate numbers', async () => {
@@ -96,7 +104,7 @@ test('simultaneous creations (both workflows) never produce duplicate numbers', 
   const results = await Promise.all(Array.from({ length: 30 }, (_, i) => newSample(fake, { workflow: i % 2 ? 'READY_DISPATCH' : 'CUSTOMER_REQUEST' })))
   const numbers = results.map((r) => r.sample.sampleNumber)
   assert.equal(new Set(numbers).size, 30)
-  assert.deepEqual([...numbers].sort(), Array.from({ length: 30 }, (_, i) => C.formatSampleNumber(2026, i + 1)))
+  assert.ok(numbers.every(C.isValidSampleNumber), 'every concurrent sample gets a valid non-sequential reference')
 })
 
 test('the allocation SQL is one atomic upsert on the sample sequence table only', () => {
@@ -136,7 +144,7 @@ test('a failure while creating stages rolls back order, items, number and sequen
   await assert.rejects(newSample(fake))
   assert.equal(fake.tables.orders.length + fake.tables.items.length + fake.tables.stages.length + fake.tables.sequences.length, 0)
   fake.hooks.failOn = null
-  assert.equal((await newSample(fake)).sample.sampleNumber, 'TGI-SMP-2026-0001', 'no gap after the failed attempt')
+  assert.ok(C.isValidSampleNumber((await newSample(fake)).sample.sampleNumber), 'a failed transaction does not prevent the next valid reference')
 })
 
 test('an existing customer is reused and not modified; an order needs 1..50 items', async () => {
@@ -939,4 +947,30 @@ test('the stage rule no longer mentions a courier receipt anywhere (server, UI)'
   assert.ok(!/COURIER_DOCUMENT|courier receipt \/ AWB slip to every/.test(stage.replace(/OPTIONAL, never a gate/, '')), 'no receipt rule left in the stage logic')
   const ui = readFileSync(resolve(ROOT, 'components/crafttrack/samples/AdminSampleWorkspace.tsx'), 'utf8')
   assert.ok(!/before marking the samples? Dispatched/i.test(ui)); assert.ok(/Attach courier receipt \/ AWB slip \(optional\)/.test(ui))
+})
+
+test('admin sample list offers Edit/Delete and deletion protects real customer history', () => {
+  const list = readFileSync(resolve(ROOT, 'app/admin/crafttrack/(dashboard)/samples/page.tsx'), 'utf8')
+  const actions = readFileSync(resolve(ROOT, 'components/crafttrack/samples/SampleRowActions.tsx'), 'utf8')
+  const route = readFileSync(resolve(ROOT, 'app/api/admin/crafttrack/samples/[sampleId]/route.ts'), 'utf8')
+  const workspace = readFileSync(resolve(ROOT, 'components/crafttrack/samples/AdminSampleWorkspace.tsx'), 'utf8')
+  assert.match(list, /<th className="p-3">Actions<\/th>/)
+  assert.match(list, /<SampleRowActions sampleId=/)
+  assert.match(actions, />Edit<\//)
+  assert.match(actions, /Delete/)
+  assert.match(route, /dispatches: \{ select: \{ id: true \}, take: 1 \}/)
+  assert.match(route, /evaluationRequestedAt \|\| sample\.evaluation \|\| sample\.dispatches\.length \|\| sample\.updates\.length/)
+  assert.match(route, /sample\.media\.some\(\(media\) => media\.isPublished\)/)
+  assert.match(route, /isolationLevel: 'Serializable'/)
+  assert.match(route, /deletePrivateMedia/)
+  assert.match(workspace, /customerReference/)
+  assert.match(workspace, /internalNotes/)
+  assert.match(workspace, /items\/\$\{i\.id\}.*PATCH/s)
+  assert.match(workspace, /quantityRequested: Number\.parseInt\(itemDraft\.quantityRequested, 10\)/)
+})
+
+test('sample order edit schema accepts only internal reference and notes', () => {
+  assert.deepEqual(S.updateSampleOrderSchema.parse({ customerReference: 'PO-77', notes: 'Internal test note' }), { customerReference: 'PO-77', notes: 'Internal test note' })
+  assert.equal(S.updateSampleOrderSchema.safeParse({ customerName: 'Changed customer' }).success, false)
+  assert.equal(S.updateSampleOrderSchema.safeParse({ workflow: 'READY_DISPATCH' }).success, false)
 })

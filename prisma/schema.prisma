@@ -41,7 +41,7 @@ model Customer {
 /// own independent timeline.
 model Order {
   id          String    @id @default(cuid())
-  /// Human-facing tracking number, e.g. TGI-2026-0158. Generated at
+  /// Human-facing production reference, e.g. TGI-ORD-2026-K7P4Q9. Generated at
   /// creation time (see lib/crafttrack/order-number.ts) — never user-supplied.
   orderNumber String    @unique
   customerId  String
@@ -516,8 +516,8 @@ enum SampleNotificationStatus {
 
 model SampleOrder {
   id           String   @id @default(cuid())
-  /// Human-facing number, e.g. TGI-SMP-2026-0001. Allocated from
-  /// SampleNumberSequence inside the creation transaction — never user-supplied.
+  /// Human-facing sample reference, e.g. TGI-SMP-2026-M8X2R5. Allocated from
+  /// internal per-year counter plus a random public code — never user-supplied.
   /// Both workflows draw from the same sequence.
   sampleNumber String   @unique
   customerId   String

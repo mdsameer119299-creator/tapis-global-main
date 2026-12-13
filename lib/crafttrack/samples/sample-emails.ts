@@ -32,9 +32,9 @@ function layout(heading: string, intro: string, bodyHtml: string, ctaUrl: string
       </div>
       ${opts.footer === false ? '' : `<div style="padding:22px 22px 24px;border-top:1px solid #E0D3BC;background:#FBF8F3;text-align:center;color:#2A1D16;">
         <div style="font-size:12px;line-height:1.7;color:#6B5545;">Questions? Write to us at <a href="mailto:${SAMPLE_HELP_EMAIL}" style="color:#765515;text-decoration:none;font-weight:600;">${SAMPLE_HELP_EMAIL}</a>.</div>
-        <div style="margin-top:13px;font-size:14px;font-weight:700;letter-spacing:.45px;line-height:1.5;color:#2A1D16;">TAPIS GLOBAL INTERNATIONAL PVT LTD</div>
-        <div style="margin-top:6px;"><a href="https://www.tapisglobalinternational.com" style="color:#765515;text-decoration:none;font-size:13px;font-weight:600;letter-spacing:.25px;line-height:1.7;">www.tapisglobalinternational.com</a></div>
-        <div style="margin-top:6px;font-size:11px;font-weight:600;letter-spacing:1.6px;color:#806B4D;line-height:1.6;">CRAFTTRACK&trade;</div>
+        <div style="margin-top:13px;font-size:15px;font-weight:700;letter-spacing:.35px;line-height:1.55;color:#2A1D16;">TAPIS GLOBAL INTERNATIONAL PVT LTD</div>
+        <div style="margin-top:6px;"><a href="https://www.tapisglobalinternational.com" style="color:#765515;text-decoration:none;font-size:16px;font-weight:700;letter-spacing:.2px;line-height:1.6;">www.tapisglobalinternational.com</a></div>
+        <div style="margin-top:6px;font-size:12px;font-weight:700;letter-spacing:1.5px;color:#6F593A;line-height:1.6;">CRAFTTRACK&trade;</div>
       </div>`}
     </div>
   </div>
@@ -50,7 +50,10 @@ export const adminSampleUrl = (sampleId: string) => `${getCraftTrackBaseUrl()}/a
 export const sampleUpdateSubject = (sampleNumber: string, title: string) => `Sample update — ${sampleNumber}: ${title}`
 export const sampleDispatchedSubject = (dispatchReference: string) => `Your samples have been dispatched — ${dispatchReference}`
 export const sampleEvaluationRequestSubject = (sampleNumber: string) => `Please review your sample — ${sampleNumber}`
-export const sampleEvaluationCustomerSubject = (sampleNumber: string) => `We received your decision — ${sampleNumber}`
+export const sampleEvaluationCustomerSubject = (sampleNumber: string, decision: SampleDecision) =>
+  decision === 'APPROVED'
+    ? `Congratulations — your sample is approved | ${sampleNumber}`
+    : `Thank you for reviewing your sample | ${sampleNumber}`
 export const sampleEvaluationAdminSubject = (sampleNumber: string) => `Sample evaluation received — ${sampleNumber}`
 
 export async function sendSampleUpdateEmail(input: {
@@ -169,13 +172,25 @@ export async function sendSampleEvaluationCustomerEmail(input: {
   decision: SampleDecision
 }): Promise<void> {
   const url = customerSampleUrl(input.sampleNumber)
-  const label = SAMPLE_DECISION_LABELS[input.decision]
-  const line = `Thank you, ${input.customerName}. We have recorded your decision on sample ${input.sampleNumber}: ${label}.`
-  const follow = 'This decision is final. Our team has been notified and will be in touch if anything further is needed.'
+  const approved = input.decision === 'APPROVED'
+  const heading = approved ? 'Congratulations! Your sample is approved' : 'Thank you for reviewing your sample'
+  const intro = `Sample ${input.sampleNumber}`
+  const paragraphs = approved
+    ? [
+        `Wonderful news, ${input.customerName} — your sample ${input.sampleNumber} has been approved.`,
+        'We are delighted to move forward with you. Our team will now coordinate the next steps for your production order and confirm the final design, specifications, quantities, pricing and delivery timeline with you before production begins.',
+        'Thank you for choosing TAPIS GLOBAL. We look forward to bringing your project to life.',
+      ]
+    : [
+        `Thank you, ${input.customerName}. We have recorded your decision that sample ${input.sampleNumber} is not approved.`,
+        'We appreciate you taking the time to review the sample. Your decision has been recorded and our team has been notified. No production order will be initiated from this sample approval.',
+      ]
+  const cta = approved ? 'View sample & production next steps' : 'View your sample'
+  const follow = paragraphs.join('\n\n')
   await sendCraftTrackEmail({
     to: input.customerEmail,
-    subject: sampleEvaluationCustomerSubject(input.sampleNumber),
-    text: `${input.sampleNumber}\n\n${line}\n${follow}\n\nView your sample: ${url}\n${LOGIN_NOTE}\n\n${FOOTER_TEXT}`,
-    html: layout('We received your decision', `Sample ${input.sampleNumber}`, p(line) + p(follow), url, 'View your sample', { loginNote: true }),
+    subject: sampleEvaluationCustomerSubject(input.sampleNumber, input.decision),
+    text: `${input.sampleNumber}\n\n${follow}\n\n${cta}: ${url}\n${LOGIN_NOTE}\n\n${FOOTER_TEXT}`,
+    html: layout(heading, intro, paragraphs.map(p).join(''), url, cta, { loginNote: true }),
   })
 }

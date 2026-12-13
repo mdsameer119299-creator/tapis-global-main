@@ -92,18 +92,26 @@ export const reviewTitle = (workflow: SampleWorkflowName) => (workflow === 'READ
 
 // ── numbering ────────────────────────────────────────────────────────────────
 export const SAMPLE_NUMBER_PREFIX = 'TGI-SMP'
-export const SAMPLE_NUMBER_PATTERN = /^TGI-SMP-\d{4}-\d{4,}$/
-export const DISPATCH_REFERENCE_PATTERN = /^TGI-SMP-\d{4}-\d{4,}-D\d{2,}$/
+// Keep existing sequential references valid while new references use a non-sequential six-character code.
+export const SAMPLE_NUMBER_PATTERN = /^TGI-SMP-\d{4}-(?:\d{4,}|[23456789ABCDEFGHJKLMNPQRSTUVWXYZ]{6})$/
+export const DISPATCH_REFERENCE_PATTERN = /^TGI-SMP-\d{4}-(?:\d{4,}|[23456789ABCDEFGHJKLMNPQRSTUVWXYZ]{6})-D\d{2,}$/
 
-/** The single place a sample number is built: TGI-SMP-YYYY-NNNN (NNNN zero-padded to 4 digits, grows past 9999). */
+/** Legacy formatter retained for tests/tools that need to read historic sequential references. */
 export function formatSampleNumber(year: number, sequence: number): string {
   if (!Number.isInteger(year) || year < 2000 || year > 2999) throw new Error('Invalid sample number year')
   if (!Number.isInteger(sequence) || sequence < 1) throw new Error('Invalid sample number sequence')
   return `${SAMPLE_NUMBER_PREFIX}-${year}-${String(sequence).padStart(4, '0')}`
 }
+
+/** New customer-facing sample reference: year plus a random, non-sequential code. */
+export function formatSampleReference(year: number, code: string): string {
+  if (!Number.isInteger(year) || year < 2000 || year > 2999) throw new Error('Invalid sample number year')
+  if (!/^[23456789ABCDEFGHJKLMNPQRSTUVWXYZ]{6}$/.test(code)) throw new Error('Invalid sample reference code')
+  return `${SAMPLE_NUMBER_PREFIX}-${year}-${code}`
+}
 export const isValidSampleNumber = (value: string) => SAMPLE_NUMBER_PATTERN.test(value)
 
-/** The single place a dispatch reference is built: <sample number>-D01, D02, ... (2 digits minimum). */
+/** The single place a dispatch reference is built: <sample number>-D01, D02 ... (2 digits minimum). */
 export function formatDispatchReference(sampleNumber: string, dispatchNumber: number): string {
   if (!isValidSampleNumber(sampleNumber)) throw new Error('Invalid sample number')
   if (!Number.isInteger(dispatchNumber) || dispatchNumber < 1) throw new Error('Invalid dispatch number')

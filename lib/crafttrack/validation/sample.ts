@@ -24,6 +24,11 @@ export const createSampleSchema = z.object({
   items: z.array(sampleItemSchema).min(1).max(MAX_SAMPLE_ITEMS),
 }).strict()
 
+export const updateSampleOrderSchema = z.object({
+  customerReference: optionalText(200),
+  notes: optionalText(2000),
+}).strict()
+
 export const updateSampleItemSchema = z.object({
   productName: z.string().trim().min(1).max(200).optional(),
   specifications: optionalText(1000),

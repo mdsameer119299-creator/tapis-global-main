@@ -1,10 +1,12 @@
 import { randomInt } from 'crypto'
 
-/** Generates a human-facing tracking number, e.g. TGI-2026-0158. Collision
- * risk is handled by the caller retrying on the DB's unique-constraint error
- * (astronomically rare at this order volume, but never assumed impossible). */
+const REFERENCE_ALPHABET = '23456789ABCDEFGHJKLMNPQRSTUVWXYZ'
+
+/** Human-facing production reference. Random codes avoid exposing order volume
+ * or making a new customer infer that the business is on its first few orders.
+ * The database unique constraint and caller retry remain the collision guard. */
 export function generateOrderNumber(now: Date = new Date()): string {
   const year = now.getFullYear()
-  const suffix = String(randomInt(0, 10000)).padStart(4, '0')
-  return `TGI-${year}-${suffix}`
+  const suffix = Array.from({ length: 6 }, () => REFERENCE_ALPHABET[randomInt(0, REFERENCE_ALPHABET.length)]).join('')
+  return `TGI-ORD-${year}-${suffix}`
 }

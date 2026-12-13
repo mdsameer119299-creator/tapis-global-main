@@ -22,7 +22,7 @@ export type CreateSampleInput = {
 }
 
 /** Creates a sample order, its items, its stage rows (6 or 3 depending on the workflow) and the creation
- * audit event in ONE transaction, together with allocating its TGI-SMP-YYYY-NNNN number: either everything
+ * audit event in ONE transaction, together with allocating its TGI-SMP-YYYY-XXXXXX reference: either everything
  * exists afterwards or nothing does (and the number is not consumed). Sends no email. The year comes from
  * the creation timestamp that is also stored as createdAt. */
 export async function createSampleOrder(input: CreateSampleInput, deps: Deps = {}) {
