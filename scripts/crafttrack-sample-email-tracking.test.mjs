@@ -5,6 +5,7 @@ import { fileURLToPath } from 'node:url'
 import { dirname, resolve } from 'node:path'
 
 process.env.CRAFTTRACK_SESSION_SECRET = 'test-only-crafttrack-session-secret-with-at-least-32-characters'
+process.env.VERCEL_ENV = 'preview'
 process.env.NEXT_PUBLIC_SITE_URL = 'https://crafttrack.example.test'
 
 const require = createRequire(import.meta.url)
