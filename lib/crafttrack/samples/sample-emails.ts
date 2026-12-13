@@ -50,7 +50,10 @@ export const adminSampleUrl = (sampleId: string) => `${getCraftTrackBaseUrl()}/a
 export const sampleUpdateSubject = (sampleNumber: string, title: string) => `Sample update — ${sampleNumber}: ${title}`
 export const sampleDispatchedSubject = (dispatchReference: string) => `Your samples have been dispatched — ${dispatchReference}`
 export const sampleEvaluationRequestSubject = (sampleNumber: string) => `Please review your sample — ${sampleNumber}`
-export const sampleEvaluationCustomerSubject = (sampleNumber: string) => `We received your decision — ${sampleNumber}`
+export const sampleEvaluationCustomerSubject = (sampleNumber: string, decision: SampleDecision) =>
+  decision === 'APPROVED'
+    ? `Congratulations — your sample is approved | ${sampleNumber}`
+    : `Thank you for reviewing your sample | ${sampleNumber}`
 export const sampleEvaluationAdminSubject = (sampleNumber: string) => `Sample evaluation received — ${sampleNumber}`
 
 export async function sendSampleUpdateEmail(input: {
@@ -169,13 +172,25 @@ export async function sendSampleEvaluationCustomerEmail(input: {
   decision: SampleDecision
 }): Promise<void> {
   const url = customerSampleUrl(input.sampleNumber)
-  const label = SAMPLE_DECISION_LABELS[input.decision]
-  const line = `Thank you, ${input.customerName}. We have recorded your decision on sample ${input.sampleNumber}: ${label}.`
-  const follow = 'This decision is final. Our team has been notified and will be in touch if anything further is needed.'
+  const approved = input.decision === 'APPROVED'
+  const heading = approved ? 'Congratulations! Your sample is approved' : 'Thank you for reviewing your sample'
+  const intro = `Sample ${input.sampleNumber}`
+  const paragraphs = approved
+    ? [
+        `Wonderful news, ${input.customerName} — your sample ${input.sampleNumber} has been approved.`,
+        'We are delighted to move forward with you. Our team will now coordinate the next steps for your production order and confirm the final design, specifications, quantities, pricing and delivery timeline with you before production begins.',
+        'Thank you for choosing TAPIS GLOBAL. We look forward to bringing your project to life.',
+      ]
+    : [
+        `Thank you, ${input.customerName}. We have recorded your decision that sample ${input.sampleNumber} is not approved.`,
+        'We appreciate you taking the time to review the sample. Your decision has been recorded and our team has been notified. No production order will be initiated from this sample approval.',
+      ]
+  const cta = approved ? 'View sample & production next steps' : 'View your sample'
+  const follow = paragraphs.join('\n\n')
   await sendCraftTrackEmail({
     to: input.customerEmail,
-    subject: sampleEvaluationCustomerSubject(input.sampleNumber),
-    text: `${input.sampleNumber}\n\n${line}\n${follow}\n\nView your sample: ${url}\n${LOGIN_NOTE}\n\n${FOOTER_TEXT}`,
-    html: layout('We received your decision', `Sample ${input.sampleNumber}`, p(line) + p(follow), url, 'View your sample', { loginNote: true }),
+    subject: sampleEvaluationCustomerSubject(input.sampleNumber, input.decision),
+    text: `${input.sampleNumber}\n\n${follow}\n\n${cta}: ${url}\n${LOGIN_NOTE}\n\n${FOOTER_TEXT}`,
+    html: layout(heading, intro, paragraphs.map(p).join(''), url, cta, { loginNote: true }),
   })
 }
