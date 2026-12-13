@@ -1,4 +1,5 @@
 import Link from 'next/link'
+import SampleRowActions from '@/components/crafttrack/samples/SampleRowActions'
 import { requireSamplesEnabledOrNotFound } from '@/lib/crafttrack/samples/feature-flag'
 import { listAdminSamples } from '@/lib/crafttrack/samples/sample-admin'
 import { SAMPLE_WORKFLOW_LABELS, sampleStageLabel, type SampleStageName, type SampleWorkflowName } from '@/lib/crafttrack/samples/constants'
@@ -20,7 +21,7 @@ export default async function AdminSamplesPage() {
         <div className="overflow-x-auto bg-white border border-ivory-k rounded-sm">
           <table className="w-full text-sm">
             <thead className="text-left text-2xs uppercase tracking-wide text-ink-m">
-              <tr><th className="p-3">Sample no.</th><th className="p-3">Customer</th><th className="p-3">Workflow</th><th className="p-3">Stage</th><th className="p-3">Sent</th><th className="p-3">Outcome</th></tr>
+              <tr><th className="p-3">Sample no.</th><th className="p-3">Customer</th><th className="p-3">Workflow</th><th className="p-3">Stage</th><th className="p-3">Sent</th><th className="p-3">Outcome</th><th className="p-3">Actions</th></tr>
             </thead>
             <tbody>
               {samples.map((s) => {
@@ -34,6 +35,7 @@ export default async function AdminSamplesPage() {
                     <td className="p-3">{sampleStageLabel(s.workflow, s.currentStage as SampleStageName)}</td>
                     <td className="p-3">{sent} / {requested}</td>
                     <td className="p-3">{s.outcome === 'APPROVED' ? 'Approved' : s.outcome === 'NOT_APPROVED' ? 'Not approved' : s.evaluationRequestedAt ? 'Awaiting customer' : '—'}</td>
+                    <td className="p-3"><SampleRowActions sampleId={s.id} sampleNumber={s.sampleNumber} /></td>
                   </tr>
                 )
               })}
