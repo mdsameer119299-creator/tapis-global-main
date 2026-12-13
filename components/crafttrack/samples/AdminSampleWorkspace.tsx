@@ -88,6 +88,10 @@ export default function AdminSampleWorkspace({ sample }: { sample: Sample }) {
   const [disp, setDisp] = useState({ courierName: '', trackingNumber: '', trackingUrl: '', dispatchedAt: new Date().toISOString().slice(0, 10), expectedDeliveryAt: '', customerNote: '' })
   const [qty, setQty] = useState<Record<string, string>>({})
   const [deliveredOn, setDeliveredOn] = useState<Record<string, string>>({})
+  const [customerReference, setCustomerReference] = useState(sample.customerReference ?? '')
+  const [internalNotes, setInternalNotes] = useState(sample.notes ?? '')
+  const [editingItemId, setEditingItemId] = useState<string | null>(null)
+  const [itemDraft, setItemDraft] = useState({ productName: '', specifications: '', quantityRequested: '1' })
 
   const lines = Object.entries(qty).map(([sampleItemId, q]) => ({ sampleItemId, quantity: Number.parseInt(q, 10) })).filter((l) => l.quantity > 0)
   const latestQc = sample.qualityChecks?.[0]
@@ -99,6 +103,24 @@ export default function AdminSampleWorkspace({ sample }: { sample: Sample }) {
         <p className="text-sm text-ink-m">{SAMPLE_WORKFLOW_LABELS[workflow]} · {sample.customer.name} ({sample.customer.email})</p>
       </div>
       {message && <p role="status" className={`mb-4 text-sm ${message.kind === 'error' ? 'text-red-600' : 'text-ink-s'}`}>{message.text}</p>}
+
+      <section className={card} aria-labelledby="details-h">
+        <h2 id="details-h" className={h2}>Sample details</h2>
+        <p className="text-xs text-ink-m mb-3">Correct an internal reference or note. Customer name and email remain managed in the customer record.</p>
+        <form className="grid gap-3" onSubmit={async (e) => {
+          e.preventDefault()
+          if (await call(base, 'PATCH', { customerReference: customerReference.trim() || null, notes: internalNotes.trim() || null }, 'Sample details updated.')) router.refresh()
+        }}>
+          <label className="grid gap-1 text-xs text-ink-m">Customer reference
+            <input className={input} value={customerReference} onChange={(e) => setCustomerReference(e.target.value)} disabled={locked} maxLength={200} />
+          </label>
+          <label className="grid gap-1 text-xs text-ink-m">Internal notes (never shown to the customer)
+            <textarea className={input} rows={2} value={internalNotes} onChange={(e) => setInternalNotes(e.target.value)} disabled={locked} maxLength={2000} />
+          </label>
+          <button type="submit" className={btn2 + ' self-start'} disabled={busy || locked}>Save sample details</button>
+          {locked && <p className="text-xs text-ink-m">Details are locked once customer evaluation has been enabled or submitted.</p>}
+        </form>
+      </section>
 
       <section className={card} aria-labelledby="stage-h">
         <h2 id="stage-h" className={h2}>Stage</h2>
@@ -123,7 +145,7 @@ export default function AdminSampleWorkspace({ sample }: { sample: Sample }) {
         <h2 id="items-h" className={h2}>Sample items</h2>
         <div className="overflow-x-auto">
           <table className="w-full text-sm mb-2">
-            <thead className="text-left text-2xs uppercase tracking-wide text-ink-m"><tr><th className="py-2 pr-3">Item</th><th className="pr-3">Type</th><th className="pr-3">Requested</th><th className="pr-3">Dispatched</th><th>Remaining</th></tr></thead>
+            <thead className="text-left text-2xs uppercase tracking-wide text-ink-m"><tr><th className="py-2 pr-3">Item</th><th className="pr-3">Type</th><th className="pr-3">Requested</th><th className="pr-3">Dispatched</th><th>Remaining</th><th>Actions</th></tr></thead>
             <tbody>
               {sample.items.map((i: any) => (
                 <tr key={i.id} className="border-t border-ivory-k align-top">
@@ -145,6 +167,27 @@ export default function AdminSampleWorkspace({ sample }: { sample: Sample }) {
                   </td>
                   <td className="pr-3">{i.sampleType === 'CUSTOM' ? i.customTypeLabel : SAMPLE_TYPE_LABELS[i.sampleType as SampleTypeName]}</td>
                   <td className="pr-3">{i.quantityRequested}</td><td className="pr-3">{i.quantityDispatched}</td><td>{i.quantityRequested - i.quantityDispatched}</td>
+                  <td className="py-2 pl-2">
+                    {!locked && (editingItemId === i.id ? (
+                      <div className="min-w-44 space-y-1">
+                        <input aria-label="Edit sample name" className={input} value={itemDraft.productName} onChange={(e) => setItemDraft({ ...itemDraft, productName: e.target.value })} />
+                        <input aria-label="Edit sample description" className={input} value={itemDraft.specifications} onChange={(e) => setItemDraft({ ...itemDraft, specifications: e.target.value })} placeholder="Description" />
+                        <input aria-label="Edit requested quantity" type="number" min={Math.max(1, i.quantityDispatched)} className={input} value={itemDraft.quantityRequested} onChange={(e) => setItemDraft({ ...itemDraft, quantityRequested: e.target.value })} />
+                        <div className="flex gap-2">
+                          <button type="button" className={btn2} disabled={busy} onClick={async () => {
+                            const ok = await call(`${base}/items/${i.id}`, 'PATCH', { productName: itemDraft.productName, specifications: itemDraft.specifications.trim() || null, quantityRequested: Number.parseInt(itemDraft.quantityRequested, 10) }, 'Sample item updated.')
+                            if (ok) setEditingItemId(null)
+                          }}>Save</button>
+                          <button type="button" className={btn2} disabled={busy} onClick={() => setEditingItemId(null)}>Cancel</button>
+                        </div>
+                      </div>
+                    ) : (
+                      <button type="button" className="text-xs underline underline-offset-4" disabled={busy} onClick={() => {
+                        setEditingItemId(i.id)
+                        setItemDraft({ productName: i.productName, specifications: i.specifications ?? '', quantityRequested: String(i.quantityRequested) })
+                      }}>Edit</button>
+                    ))}
+                  </td>
                 </tr>
               ))}
             </tbody>
