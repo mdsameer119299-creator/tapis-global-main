@@ -89,25 +89,6 @@ test('customer approval and rejection emails have distinct, outcome-specific mes
   assert.doesNotMatch(declined.html, /Congratulations|move forward with you|production next steps/i)
 })
 
-test('approved and not-approved decisions send different customer emails', async () => {
-  await E.sendSampleEvaluationCustomerEmail({ customerName: 'Pat', customerEmail: 'pat@client.example', sampleNumber: 'TGI-SMP-2026-0009', decision: 'APPROVED' })
-  const approved = last()
-  assert.match(approved.subject, /^Congratulations — your sample is approved/)
-  assert.match(approved.html, /Congratulations! Your sample is approved/)
-  assert.match(approved.html, /production order/)
-  assert.match(approved.text, /confirm the final design, specifications, quantities, pricing and delivery timeline/)
-  assert.match(approved.html, /View sample &amp; production next steps|View sample & production next steps/)
-  assert.doesNotMatch(approved.html, /not approved|will be in touch if anything further is needed/i)
-
-  await E.sendSampleEvaluationCustomerEmail({ customerName: 'Pat', customerEmail: 'pat@client.example', sampleNumber: 'TGI-SMP-2026-0009', decision: 'NOT_APPROVED' })
-  const declined = last()
-  assert.match(declined.subject, /^Thank you for reviewing your sample/)
-  assert.match(declined.html, /Thank you for reviewing your sample/)
-  assert.match(declined.text, /not approved/)
-  assert.match(declined.text, /No production order will be initiated/)
-  assert.doesNotMatch(declined.html, /Congratulations|move forward with you|production next steps/i)
-})
-
 test('admin evaluation email is internal: no customer help footer, still links the admin page', async () => {
   await E.sendSampleEvaluationAdminEmail({ adminEmail: 'admin@x.example', sampleId: 'abc', sampleNumber: 'TGI-SMP-2026-0009', customerName: 'Pat', decision: 'APPROVED', rating: null })
   const m = last()
@@ -119,9 +100,9 @@ test('customer sample emails use the premium, readable company footer and wider 
   await dispatched(null)
   const html = last().html
   assert.match(html, /max-width:560px/)
-  assert.match(html, /font-size:14px;font-weight:700;letter-spacing:\.45px;line-height:1\.5;color:#2A1D16;">TAPIS GLOBAL INTERNATIONAL PVT LTD/)
-  assert.match(html, /font-size:13px;font-weight:600;letter-spacing:\.25px;line-height:1\.7;">www\.tapisglobalinternational\.com/)
-  assert.match(html, /font-size:11px;font-weight:600;letter-spacing:1\.6px;color:#806B4D/)
+  assert.match(html, /font-size:15px;font-weight:700;letter-spacing:\.35px;line-height:1\.55;color:#2A1D16;">TAPIS GLOBAL INTERNATIONAL PVT LTD/)
+  assert.match(html, /font-size:16px;font-weight:700;letter-spacing:\.2px;line-height:1\.6;">www\.tapisglobalinternational\.com/)
+  assert.match(html, /font-size:12px;font-weight:700;letter-spacing:1\.5px;color:#6F593A/)
 })
 
 test('Preview safety routing is unchanged: delivered to the sink with the [STAGING → recipient] subject', async () => {
