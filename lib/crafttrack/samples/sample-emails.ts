@@ -32,9 +32,9 @@ function layout(heading: string, intro: string, bodyHtml: string, ctaUrl: string
       </div>
       ${opts.footer === false ? '' : `<div style="padding:22px 22px 24px;border-top:1px solid #E0D3BC;background:#FBF8F3;text-align:center;color:#2A1D16;">
         <div style="font-size:12px;line-height:1.7;color:#6B5545;">Questions? Write to us at <a href="mailto:${SAMPLE_HELP_EMAIL}" style="color:#765515;text-decoration:none;font-weight:600;">${SAMPLE_HELP_EMAIL}</a>.</div>
-        <div style="margin-top:13px;font-size:14px;font-weight:700;letter-spacing:.45px;line-height:1.5;color:#2A1D16;">TAPIS GLOBAL INTERNATIONAL PVT LTD</div>
-        <div style="margin-top:6px;"><a href="https://www.tapisglobalinternational.com" style="color:#765515;text-decoration:none;font-size:13px;font-weight:600;letter-spacing:.25px;line-height:1.7;">www.tapisglobalinternational.com</a></div>
-        <div style="margin-top:6px;font-size:11px;font-weight:600;letter-spacing:1.6px;color:#806B4D;line-height:1.6;">CRAFTTRACK&trade;</div>
+        <div style="margin-top:13px;font-size:15px;font-weight:700;letter-spacing:.35px;line-height:1.55;color:#2A1D16;">TAPIS GLOBAL INTERNATIONAL PVT LTD</div>
+        <div style="margin-top:6px;"><a href="https://www.tapisglobalinternational.com" style="color:#765515;text-decoration:none;font-size:16px;font-weight:700;letter-spacing:.2px;line-height:1.6;">www.tapisglobalinternational.com</a></div>
+        <div style="margin-top:6px;font-size:12px;font-weight:700;letter-spacing:1.5px;color:#6F593A;line-height:1.6;">CRAFTTRACK&trade;</div>
       </div>`}
     </div>
   </div>
