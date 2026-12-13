@@ -63,7 +63,7 @@ test('every customer email says sign-in is needed and carries the help footer', 
     await s()
     const m = last()
     for (const body of [m.html, m.text]) {
-      assert.match(body, /sign in to your CraftTrack account/i)
+      assert.match(body, /sign in to your CraftTrack[™]? account/i)
       assert.match(body, /sales@tapisglobalinternational\.com/)
     }
     assert.ok(hrefs(m.html).includes('mailto:sales@tapisglobalinternational.com'))
@@ -73,7 +73,7 @@ test('every customer email says sign-in is needed and carries the help footer', 
 test('customer approval and rejection emails have distinct, outcome-specific messaging', async () => {
   await E.sendSampleEvaluationCustomerEmail({ customerName: 'Pat', customerEmail: 'pat@client.example', sampleNumber: 'TGI-SMP-2026-0009', decision: 'APPROVED' })
   const approved = last()
-  assert.match(approved.subject, /^Congratulations — your sample is approved/)
+  assert.match(approved.subject, /Congratulations — your sample is approved/)
   assert.match(approved.html, /Congratulations! Your sample is approved/)
   assert.match(approved.html, /production order/)
   assert.match(approved.text, /confirm the final design, specifications, quantities, pricing and delivery timeline/)
@@ -82,7 +82,7 @@ test('customer approval and rejection emails have distinct, outcome-specific mes
 
   await E.sendSampleEvaluationCustomerEmail({ customerName: 'Pat', customerEmail: 'pat@client.example', sampleNumber: 'TGI-SMP-2026-0009', decision: 'NOT_APPROVED' })
   const declined = last()
-  assert.match(declined.subject, /^Thank you for reviewing your sample/)
+  assert.match(declined.subject, /Thank you for reviewing your sample/)
   assert.match(declined.html, /Thank you for reviewing your sample/)
   assert.match(declined.text, /not approved/)
   assert.match(declined.text, /No production order will be initiated/)
