@@ -5,6 +5,7 @@ import { requireCustomerSessionOrRedirect } from '@/lib/crafttrack/require-custo
 import { requireSamplesEnabledOrNotFound } from '@/lib/crafttrack/samples/feature-flag'
 import { getCustomerSampleView } from '@/lib/crafttrack/samples/sample-view'
 import SampleEvaluationForm from '@/components/crafttrack/samples/SampleEvaluationForm'
+import { prisma } from '@/lib/prisma'
 
 export const dynamic = 'force-dynamic'
 
@@ -19,18 +20,41 @@ export default async function CustomerSamplePage(props: { params: Promise<{ samp
   const sample = await getCustomerSampleView({ customerId: session.customerId, sampleNumber })
   if (!sample) notFound()
 
+  // Record the first authenticated visit only. Repeated refreshes/navigation must not
+  // flood the activity timeline with duplicate page-view events.
+  const sampleRecord = await prisma.sampleOrder.findUniqueOrThrow({
+    where: { sampleNumber },
+    select: { id: true },
+  })
+  const actor = `customer:${session.customerId}`
+  const priorView = await prisma.sampleEvent.findFirst({
+    where: { sampleOrderId: sampleRecord.id, type: 'CUSTOMER_TRACKING_VIEWED', actor },
+    select: { id: true },
+  })
+  if (!priorView) {
+    await prisma.sampleEvent.create({
+      data: {
+        sampleOrderId: sampleRecord.id,
+        type: 'CUSTOMER_TRACKING_VIEWED',
+        summary: `Customer first viewed sample progress at stage ${sample.currentStageLabel}.`,
+        actor,
+      },
+    })
+  }
+
   return (
     <div className="px-6 py-14">
       <div className="max-w-3xl mx-auto">
         <p className="mb-2 text-sm"><Link href="/crafttrack/dashboard/samples" className="underline underline-offset-4 text-ink-s inline-flex min-h-[44px] items-center">← Your samples</Link></p>
         <h1 className="font-display text-2xl text-ink">{sample.sampleNumber}</h1>
-        <p className="text-sm text-ink-m mb-8">{sample.workflowLabel}{sample.customerReference ? ` · Ref ${sample.customerReference}` : ''}</p>
+        <p className="text-sm text-ink-m mb-3">{sample.workflowLabel}{sample.customerReference ? ` · Ref ${sample.customerReference}` : ''}</p>
+        <p className="mb-6 rounded-sm border border-ivory-k bg-white p-4 text-sm text-ink-s">Your sample progress is shown below. You do not need to click individual stages — this page updates when our team records progress. Check here for the latest photos, updates and dispatch details.</p>
 
-        <ol className="grid gap-3 mb-10" aria-label="Progress">
+        <ol className="grid gap-3 mb-10" aria-label="Sample progress">
           {sample.stages.map((s, i) => (
             <li key={s.key} className={`flex gap-3 items-start ${s.status === 'PENDING' ? 'opacity-60' : ''}`}>
               <span className={`mt-0.5 h-6 w-6 shrink-0 rounded-full text-2xs flex items-center justify-center ${s.status === 'COMPLETE' ? 'bg-ink text-gold-p' : s.status === 'IN_PROGRESS' ? 'bg-gold text-ink' : 'bg-ivory-d text-ink-m'}`}>{i + 1}</span>
-              <span><span className="text-sm text-ink">{s.label}</span>{s.status === 'IN_PROGRESS' && <span className="text-2xs text-ink-m"> · current</span>}<br /><span className="text-2xs text-ink-m">{s.description}{s.completedAt ? ` · ${fmt(s.completedAt)}` : ''}</span></span>
+              <span className="min-w-0 flex-1"><span className="text-sm text-ink">{s.label}</span><span className="ml-2 text-2xs font-medium text-ink-m">{s.status === 'COMPLETE' ? 'Completed' : s.status === 'IN_PROGRESS' ? 'In progress' : 'Upcoming'}</span><br /><span className="text-2xs text-ink-m">{s.description}{s.completedAt ? ` · ${fmt(s.completedAt)}` : ''}</span></span>
             </li>
           ))}
         </ol>
