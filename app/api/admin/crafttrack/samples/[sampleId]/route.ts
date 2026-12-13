@@ -48,11 +48,11 @@ export async function DELETE(_request: Request, props: { params: Promise<{ sampl
         dispatches: { select: { id: true }, take: 1 },
         evaluation: { select: { id: true } },
         updates: { where: { publishedAt: { not: null } }, select: { id: true }, take: 1 },
-        media: { select: { blobPath: true } },
+        media: { select: { blobPath: true, isPublished: true } },
       },
     })
     if (!sample) return { ok: false as const, status: 404, error: 'Sample not found.' }
-    if (sample.closedAt || sample.evaluationRequestedAt || sample.evaluation || sample.dispatches.length || sample.updates.length) {
+    if (sample.closedAt || sample.evaluationRequestedAt || sample.evaluation || sample.dispatches.length || sample.updates.length || sample.media.some((media) => media.isPublished)) {
       return { ok: false as const, status: 409, error: 'This sample has dispatch, evaluation, or customer-visible history and cannot be deleted. Keep it as part of the business record.' }
     }
     const deleted = await tx.sampleOrder.deleteMany({
