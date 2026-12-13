@@ -2,6 +2,7 @@ import Link from 'next/link'
 import { prisma } from '@/lib/prisma'
 import AdminDataTable from '@/components/crafttrack/admin/AdminDataTable'
 import StatusBadge from '@/components/crafttrack/admin/StatusBadge'
+import ProductionOrderRowActions from '@/components/crafttrack/admin/ProductionOrderRowActions'
 
 export const dynamic = 'force-dynamic'
 
@@ -76,9 +77,16 @@ export default async function CraftTrackOrdersPage(props: { searchParams: Promis
         emptyMessage={q ? `No orders match "${q}".` : 'No orders yet — create the first one.'}
         rows={orders}
         getRowKey={(order) => order.id}
-        getRowHref={(order) => `/admin/crafttrack/orders/${order.id}`}
         columns={[
-          { key: 'orderNumber', header: 'Order', render: (order) => order.orderNumber },
+          {
+            key: 'orderNumber',
+            header: 'Order',
+            render: (order) => (
+              <Link href={`/admin/crafttrack/orders/${order.id}`} className="underline underline-offset-4">
+                {order.orderNumber}
+              </Link>
+            ),
+          },
           { key: 'customer', header: 'Customer', render: (order) => order.customer.name },
           {
             key: 'stage',
@@ -98,6 +106,11 @@ export default async function CraftTrackOrdersPage(props: { searchParams: Promis
             key: 'updated',
             header: 'Updated',
             render: (order) => new Date(order.updatedAt).toLocaleDateString('en-IN', { day: 'numeric', month: 'short' }),
+          },
+          {
+            key: 'actions',
+            header: 'Actions',
+            render: (order) => <ProductionOrderRowActions orderId={order.id} orderNumber={order.orderNumber} />,
           },
         ]}
       />
