@@ -23,14 +23,41 @@ export async function PATCH(request: Request, props: { params: Promise<{ sampleI
   const { sampleId } = await props.params
   const parsed = await parseJson(request, updateSampleOrderSchema)
   if (!parsed.ok) return parsed.response
-  const result = await prisma.sampleOrder.updateMany({
-    where: { id: sampleId, closedAt: null, evaluationRequestedAt: null },
-    data: parsed.data,
+  const result = await prisma.$transaction(async (tx) => {
+    const current = await tx.sampleOrder.findUnique({
+      where: { id: sampleId },
+      select: {
+        id: true, workflow: true, currentStage: true, closedAt: true, evaluationRequestedAt: true,
+        stages: { select: { stage: true, status: true } },
+        updates: { select: { id: true }, take: 1 },
+        qualityChecks: { select: { id: true }, take: 1 },
+        dispatches: { select: { id: true }, take: 1 },
+        evaluation: { select: { id: true } },
+      },
+    })
+    if (!current) return { ok: false as const, status: 404, error: 'Sample not found.' }
+    if (current.closedAt || current.evaluationRequestedAt || current.evaluation) return { ok: false as const, status: 409, error: 'This sample is locked after customer evaluation has been enabled or submitted.' }
+
+    const { workflow, ...details } = parsed.data
+    if (workflow && workflow !== current.workflow) {
+      const firstStage = current.workflow === 'READY_DISPATCH' ? 'SAMPLES_BEING_SENT' : 'ORDER_RECEIVED'
+      const untouched = current.currentStage === firstStage && current.stages.every((s) => s.stage === firstStage ? s.status === 'IN_PROGRESS' : s.status === 'PENDING')
+      if (!untouched || current.updates.length || current.qualityChecks.length || current.dispatches.length) {
+        return { ok: false as const, status: 409, error: 'The workflow can only be changed before stage progress, updates, quality checks or dispatches have been recorded.' }
+      }
+      const nextFirst = workflow === 'READY_DISPATCH' ? 'SAMPLES_BEING_SENT' : 'ORDER_RECEIVED'
+      const stageDefs = workflow === 'READY_DISPATCH'
+        ? [{ stage: 'SAMPLES_BEING_SENT' as const, sequence: 1 }, { stage: 'READY_TO_DISPATCH' as const, sequence: 2 }, { stage: 'DISPATCHED' as const, sequence: 3 }]
+        : [{ stage: 'ORDER_RECEIVED' as const, sequence: 1 }, { stage: 'PREPARATION' as const, sequence: 2 }, { stage: 'QUALITY_CHECK' as const, sequence: 3 }, { stage: 'READY_FOR_DISPATCH' as const, sequence: 4 }, { stage: 'DISPATCHED' as const, sequence: 5 }, { stage: 'CLIENT_EVALUATION' as const, sequence: 6 }]
+      await tx.sampleStage.deleteMany({ where: { sampleOrderId: sampleId } })
+      await tx.sampleOrder.update({ where: { id: sampleId }, data: { ...details, workflow, currentStage: nextFirst } })
+      await tx.sampleStage.createMany({ data: stageDefs.map((s) => ({ sampleOrderId: sampleId, workflow, stage: s.stage, sequence: s.sequence, status: s.stage === nextFirst ? 'IN_PROGRESS' as const : 'PENDING' as const, startedAt: s.stage === nextFirst ? new Date() : null })) })
+      return { ok: true as const }
+    }
+    await tx.sampleOrder.update({ where: { id: sampleId }, data: details })
+    return { ok: true as const }
   })
-  if (result.count !== 1) {
-    const exists = await prisma.sampleOrder.findUnique({ where: { id: sampleId }, select: { id: true } })
-    return NextResponse.json({ ok: false, error: exists ? 'This sample is locked after customer evaluation has been enabled or submitted.' : 'Sample not found.' }, { status: exists ? 409 : 404 })
-  }
+  if (!result.ok) return NextResponse.json({ ok: false, error: result.error }, { status: result.status })
   return NextResponse.json({ ok: true })
 }
 
