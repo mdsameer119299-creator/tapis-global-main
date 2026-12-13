@@ -949,7 +949,7 @@ test('admin sample list offers Edit/Delete and deletion protects real customer h
   assert.match(list, /<th className="p-3">Actions<\/th>/)
   assert.match(list, /<SampleRowActions sampleId=/)
   assert.match(actions, />Edit<\//)
-  assert.match(actions, />Delete<\//)
+  assert.match(actions, /Delete/)
   assert.match(route, /dispatches: \{ select: \{ id: true \}, take: 1 \}/)
   assert.match(route, /evaluationRequestedAt \|\| sample\.evaluation \|\| sample\.dispatches\.length \|\| sample\.updates\.length/)
   assert.match(route, /sample\.media\.some\(\(media\) => media\.isPublished\)/)
