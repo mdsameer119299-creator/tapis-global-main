@@ -24,13 +24,14 @@ export default async function CustomerSamplePage(props: { params: Promise<{ samp
       <div className="max-w-3xl mx-auto">
         <p className="mb-2 text-sm"><Link href="/crafttrack/dashboard/samples" className="underline underline-offset-4 text-ink-s inline-flex min-h-[44px] items-center">← Your samples</Link></p>
         <h1 className="font-display text-2xl text-ink">{sample.sampleNumber}</h1>
-        <p className="text-sm text-ink-m mb-8">{sample.workflowLabel}{sample.customerReference ? ` · Ref ${sample.customerReference}` : ''}</p>
+        <p className="text-sm text-ink-m mb-3">{sample.workflowLabel}{sample.customerReference ? ` · Ref ${sample.customerReference}` : ''}</p>
+        <p className="mb-6 rounded-sm border border-ivory-k bg-white p-4 text-sm text-ink-s">Your sample progress is shown below. You do not need to click individual stages — this page updates when our team records progress. Check here for the latest photos, updates and dispatch details.</p>
 
-        <ol className="grid gap-3 mb-10" aria-label="Progress">
+        <ol className="grid gap-3 mb-10" aria-label="Sample progress">
           {sample.stages.map((s, i) => (
             <li key={s.key} className={`flex gap-3 items-start ${s.status === 'PENDING' ? 'opacity-60' : ''}`}>
               <span className={`mt-0.5 h-6 w-6 shrink-0 rounded-full text-2xs flex items-center justify-center ${s.status === 'COMPLETE' ? 'bg-ink text-gold-p' : s.status === 'IN_PROGRESS' ? 'bg-gold text-ink' : 'bg-ivory-d text-ink-m'}`}>{i + 1}</span>
-              <span><span className="text-sm text-ink">{s.label}</span>{s.status === 'IN_PROGRESS' && <span className="text-2xs text-ink-m"> · current</span>}<br /><span className="text-2xs text-ink-m">{s.description}{s.completedAt ? ` · ${fmt(s.completedAt)}` : ''}</span></span>
+              <span className="min-w-0 flex-1"><span className="text-sm text-ink">{s.label}</span><span className="ml-2 text-2xs font-medium text-ink-m">{s.status === 'COMPLETE' ? 'Completed' : s.status === 'IN_PROGRESS' ? 'In progress' : 'Upcoming'}</span><br /><span className="text-2xs text-ink-m">{s.description}{s.completedAt ? ` · ${fmt(s.completedAt)}` : ''}</span></span>
             </li>
           ))}
         </ol>
