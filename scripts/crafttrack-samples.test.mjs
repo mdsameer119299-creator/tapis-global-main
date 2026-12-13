@@ -940,3 +940,28 @@ test('the stage rule no longer mentions a courier receipt anywhere (server, UI)'
   const ui = readFileSync(resolve(ROOT, 'components/crafttrack/samples/AdminSampleWorkspace.tsx'), 'utf8')
   assert.ok(!/before marking the samples? Dispatched/i.test(ui)); assert.ok(/Attach courier receipt \/ AWB slip \(optional\)/.test(ui))
 })
+
+test('admin sample list offers Edit/Delete and deletion protects real customer history', () => {
+  const list = readFileSync(resolve(ROOT, 'app/admin/crafttrack/(dashboard)/samples/page.tsx'), 'utf8')
+  const actions = readFileSync(resolve(ROOT, 'components/crafttrack/samples/SampleRowActions.tsx'), 'utf8')
+  const route = readFileSync(resolve(ROOT, 'app/api/admin/crafttrack/samples/[sampleId]/route.ts'), 'utf8')
+  const workspace = readFileSync(resolve(ROOT, 'components/crafttrack/samples/AdminSampleWorkspace.tsx'), 'utf8')
+  assert.match(list, /<th className="p-3">Actions<\/th>/)
+  assert.match(list, /<SampleRowActions sampleId=/)
+  assert.match(actions, />Edit<\//)
+  assert.match(actions, />Delete<\//)
+  assert.match(route, /dispatches: \{ select: \{ id: true \}, take: 1 \}/)
+  assert.match(route, /evaluationRequestedAt \|\| sample\.evaluation \|\| sample\.dispatches\.length \|\| sample\.updates\.length/)
+  assert.match(route, /isolationLevel: 'Serializable'/)
+  assert.match(route, /deletePrivateMedia/)
+  assert.match(workspace, /customerReference/)
+  assert.match(workspace, /internalNotes/)
+  assert.match(workspace, /items\/\$\{i\.id\}.*PATCH/s)
+  assert.match(workspace, /quantityRequested: Number\.parseInt\(itemDraft\.quantityRequested, 10\)/)
+})
+
+test('sample order edit schema accepts only internal reference and notes', () => {
+  assert.deepEqual(S.updateSampleOrderSchema.parse({ customerReference: 'PO-77', notes: 'Internal test note' }), { customerReference: 'PO-77', notes: 'Internal test note' })
+  assert.equal(S.updateSampleOrderSchema.safeParse({ customerName: 'Changed customer' }).success, false)
+  assert.equal(S.updateSampleOrderSchema.safeParse({ workflow: 'READY_DISPATCH' }).success, false)
+})
