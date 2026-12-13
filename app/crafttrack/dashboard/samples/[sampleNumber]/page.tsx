@@ -20,15 +20,27 @@ export default async function CustomerSamplePage(props: { params: Promise<{ samp
   const sample = await getCustomerSampleView({ customerId: session.customerId, sampleNumber })
   if (!sample) notFound()
 
-  // Record an authenticated customer visit in the existing admin-only sample activity timeline.
-  await prisma.sampleEvent.create({
-    data: {
-      sampleOrderId: sampleNumber ? (await prisma.sampleOrder.findUniqueOrThrow({ where: { sampleNumber }, select: { id: true } })).id : '',
-      type: 'CUSTOMER_TRACKING_VIEWED',
-      summary: `Customer viewed sample progress at stage ${sample.currentStageLabel}.`,
-      actor: `customer:${session.customerId}`,
-    },
+  // Record the first authenticated visit only. Repeated refreshes/navigation must not
+  // flood the activity timeline with duplicate page-view events.
+  const sampleRecord = await prisma.sampleOrder.findUniqueOrThrow({
+    where: { sampleNumber },
+    select: { id: true },
   })
+  const actor = `customer:${session.customerId}`
+  const priorView = await prisma.sampleEvent.findFirst({
+    where: { sampleOrderId: sampleRecord.id, type: 'CUSTOMER_TRACKING_VIEWED', actor },
+    select: { id: true },
+  })
+  if (!priorView) {
+    await prisma.sampleEvent.create({
+      data: {
+        sampleOrderId: sampleRecord.id,
+        type: 'CUSTOMER_TRACKING_VIEWED',
+        summary: `Customer first viewed sample progress at stage ${sample.currentStageLabel}.`,
+        actor,
+      },
+    })
+  }
 
   return (
     <div className="px-6 py-14">
