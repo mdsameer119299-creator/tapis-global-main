@@ -5,6 +5,7 @@ import { requireCustomerSessionOrRedirect } from '@/lib/crafttrack/require-custo
 import { requireSamplesEnabledOrNotFound } from '@/lib/crafttrack/samples/feature-flag'
 import { getCustomerSampleView } from '@/lib/crafttrack/samples/sample-view'
 import SampleEvaluationForm from '@/components/crafttrack/samples/SampleEvaluationForm'
+import { prisma } from '@/lib/prisma'
 
 export const dynamic = 'force-dynamic'
 
@@ -18,6 +19,16 @@ export default async function CustomerSamplePage(props: { params: Promise<{ samp
   if (session.scope !== 'account') redirect(accessUrlWithNext(`/crafttrack/dashboard/samples/${encodeURIComponent(sampleNumber)}`))
   const sample = await getCustomerSampleView({ customerId: session.customerId, sampleNumber })
   if (!sample) notFound()
+
+  // Record an authenticated customer visit in the existing admin-only sample activity timeline.
+  await prisma.sampleEvent.create({
+    data: {
+      sampleOrderId: sampleNumber ? (await prisma.sampleOrder.findUniqueOrThrow({ where: { sampleNumber }, select: { id: true } })).id : '',
+      type: 'CUSTOMER_TRACKING_VIEWED',
+      summary: `Customer viewed sample progress at stage ${sample.currentStageLabel}.`,
+      actor: `customer:${session.customerId}`,
+    },
+  })
 
   return (
     <div className="px-6 py-14">
