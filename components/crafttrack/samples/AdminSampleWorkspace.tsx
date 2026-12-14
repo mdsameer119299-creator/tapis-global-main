@@ -330,7 +330,7 @@ export default function AdminSampleWorkspace({ sample }: { sample: Sample }) {
                     {n.openedAt ? ` · first ${stamp(n.openedAt)}` : ''}
                     {n.openedAt && n.openCount > 1 && n.lastOpenedAt ? ` · latest ${stamp(n.lastOpenedAt)}` : ''}
                     {` · ${n.openCount ?? 0} image request${n.openCount === 1 ? '' : 's'}`}
-                    {n.adminOpenNotifiedAt ? ` · admin notified ${stamp(n.adminOpenNotifiedAt)}` : ''}
+                    {n.adminOpenNotifiedAt ? ` · admin notice queued ${stamp(n.adminOpenNotifiedAt)}` : ''}
                     {` · ${n.clickCount ?? 0} click event${n.clickCount === 1 ? '' : 's'}${n.clickedAt ? ` · first clicked ${day(n.clickedAt)}` : ' · no tracked clicks'}`}
                   </p>
                 )}
