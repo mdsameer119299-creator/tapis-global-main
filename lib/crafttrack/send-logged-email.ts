@@ -1,5 +1,6 @@
 import type { NotificationType, PrismaClient } from '@prisma/client'
 import { PENDING_LEASE_MS } from './notification-lease'
+import { runWithSampleEmailTracking } from './sample-email-tracking'
 
 type NotificationDb = Pick<PrismaClient, 'notification'>
 
@@ -99,7 +100,8 @@ export async function sendLoggedEmail(input: Input, deps: { db?: NotificationDb 
   }
 
   try {
-    await input.send()
+    // Production-order emails get the open pixel only (no link rewriting); tracking never changes delivery.
+    await runWithSampleEmailTracking(notificationId, input.send, 'production')
     await db.notification.update({
       where: { id: notificationId },
       data: { status: 'SENT', errorMessage: null, sentAt: new Date() },

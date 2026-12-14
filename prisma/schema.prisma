@@ -379,6 +379,12 @@ model Notification {
   status             NotificationStatus  @default(SENT)
   errorMessage       String?
   sentAt             DateTime            @default(now())
+  /// Open detection (tracking pixel only; production emails get no link rewriting). openedAt = FIRST detected open.
+  openedAt           DateTime?
+  lastOpenedAt       DateTime?
+  openCount          Int                 @default(0)
+  /// Claimed once (compare-and-set) when the admin "Open detected" notice is sent: one notice per email.
+  adminOpenNotifiedAt DateTime?
 
   @@index([journeyId])
   @@index([productionUpdateId])
@@ -787,8 +793,12 @@ model SampleNotification {
   /// Set ONLY when delivery succeeded (DB CHECK: status = SENT <=> sentAt IS NOT NULL).
   sentAt         DateTime?
   /// Aggregate engagement from signed, notification-specific tracking links.
+  /// openedAt = FIRST detected open, lastOpenedAt = most recent. A detected open is NOT proof that the email was read.
   openedAt       DateTime?
+  lastOpenedAt   DateTime?
   openCount      Int                      @default(0)
+  /// Claimed once (compare-and-set) when the admin "Open detected" notice is sent: one notice per email.
+  adminOpenNotifiedAt DateTime?
   clickedAt      DateTime?
   clickCount     Int                      @default(0)
   lastClickedAt  DateTime?

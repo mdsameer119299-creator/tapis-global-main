@@ -70,3 +70,39 @@ test('missing tracking secret never blocks a customer notification from being se
     process.env.CRAFTTRACK_SESSION_SECRET = secret
   }
 })
+
+test('production-order emails get the open pixel only: links and text are untouched, token is kind=production', async () => {
+  let tracked
+  const input = {
+    html: '<html><body><a href="https://crafttrack.example.test/track/abc">Track</a></body></html>',
+    text: 'Track: https://crafttrack.example.test/track/abc',
+  }
+  await T.runWithSampleEmailTracking('prod-notification-1', async () => { tracked = T.instrumentSampleEmail(input) }, 'production')
+  assert.match(tracked.html, /sample-notifications\/open\?token=/)
+  assert.doesNotMatch(tracked.html, /sample-notifications\/click/)
+  assert.match(tracked.html, /href="https:\/\/crafttrack\.example\.test\/track\/abc"/)
+  assert.equal(tracked.text, input.text)
+  const src = tracked.html.match(/<img[^>]+src="([^"]+)"/)?.[1]
+  const v = T.verifySampleEmailTrackingToken(new URL(src).searchParams.get('token'))
+  assert.equal(v.notificationId, 'prod-notification-1')
+  assert.equal(v.action, 'open')
+  assert.equal(v.kind, 'production')
+})
+
+test('sample tokens (and tokens issued before this change) verify as kind=sample', async () => {
+  let tracked
+  await T.runWithSampleEmailTracking('s-1', async () => { tracked = T.instrumentSampleEmail({ html: '<html><body>x</body></html>', text: 'x' }) })
+  const src = tracked.html.match(/<img[^>]+src="([^"]+)"/)?.[1]
+  assert.equal(T.verifySampleEmailTrackingToken(new URL(src).searchParams.get('token')).kind, 'sample')
+})
+
+test('a production-kind token cannot be used for a click, and unknown kinds are rejected', () => {
+  const crypto = require('crypto')
+  const sign = (p) => {
+    const payload = Buffer.from(JSON.stringify({ ...p, exp: Date.now() + 60_000 })).toString('base64url')
+    return payload + '.' + crypto.createHmac('sha256', process.env.CRAFTTRACK_SESSION_SECRET).update(payload).digest('base64url')
+  }
+  assert.equal(T.verifySampleEmailTrackingToken(sign({ notificationId: 'n', action: 'click', target: 'https://a.example.test', kind: 'production' })), null)
+  assert.equal(T.verifySampleEmailTrackingToken(sign({ notificationId: 'n', action: 'open', kind: 'bogus' })), null)
+  assert.equal(T.verifySampleEmailTrackingToken(sign({ notificationId: 'n', action: 'open', kind: 'production' })).kind, 'production')
+})

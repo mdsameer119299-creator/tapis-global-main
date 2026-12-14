@@ -194,3 +194,42 @@ export async function sendSampleEvaluationCustomerEmail(input: {
     html: layout(heading, intro, paragraphs.map(p).join(''), url, cta, { loginNote: true }),
   })
 }
+
+export const emailOpenDetectedSubject = (customerName: string, emailSubject: string) => {
+  const subject = `Open detected — ${customerName}: ${emailSubject}`
+  return subject.length > 140 ? `${subject.slice(0, 137)}...` : subject
+}
+
+/** One notice to an admin: an email sent to a customer shows an open. Wording is deliberately "Open detected", never "read":
+ * the tracking image can also be loaded by privacy proxies and security scanners. Sent outside any tracking context, so this
+ * internal email carries no tracking image of its own. */
+export async function sendEmailOpenDetectedAdminEmail(input: {
+  adminEmail: string
+  customerName: string
+  customerEmail: string
+  emailSubject: string
+  emailKind: string
+  reference: string
+  detectedAt: Date
+  adminUrl: string
+}): Promise<void> {
+  const when = `${input.detectedAt.toLocaleString('en-IN', { timeZone: 'Asia/Kolkata', day: 'numeric', month: 'short', year: 'numeric', hour: '2-digit', minute: '2-digit', hour12: true })} IST`
+  const caveat = 'An open is detected when the email program loads a small image. Some mail apps (for example Apple Mail Privacy Protection, Gmail image proxy, security scanners) can load it without the customer reading the message, so treat this as a signal, not proof of reading.'
+  await sendCraftTrackEmail({
+    to: input.adminEmail,
+    subject: emailOpenDetectedSubject(input.customerName, input.emailSubject),
+    text: `Open detected\n\nCustomer: ${input.customerName} <${input.customerEmail}>\nEmail: ${input.emailSubject}\nType: ${input.emailKind}\nReference: ${input.reference}\nDetected: ${when}\n\n${caveat}\n\nOpen in CraftTrack Admin: ${input.adminUrl}`,
+    html: layout(
+      'Open detected',
+      input.reference,
+      p(`Customer: ${input.customerName} (${input.customerEmail})`) +
+        p(`Email: ${input.emailSubject}`) +
+        p(`Type: ${input.emailKind}`) +
+        p(`Detected: ${when}`) +
+        `<p style="margin:0 0 14px;font-size:12px;line-height:1.6;color:#6B5545;">${esc(caveat)}</p>`,
+      input.adminUrl,
+      'Open in CraftTrack Admin',
+      { footer: false },
+    ),
+  })
+}

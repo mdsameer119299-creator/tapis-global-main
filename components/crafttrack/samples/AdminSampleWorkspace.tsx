@@ -17,6 +17,7 @@ const btn = 'bg-ink text-gold-p rounded-sm px-4 py-2 text-sm disabled:opacity-50
 const btn2 = 'border border-ink-m text-ink rounded-sm px-3 py-1.5 text-xs disabled:opacity-50'
 const input = 'border border-ivory-k rounded-sm px-2 py-1.5 text-sm w-full bg-white'
 const day = (v?: string | null) => (v ? new Date(v).toISOString().slice(0, 10) : '—')
+const stamp = (v?: string | null) => (v ? `${new Date(v).toLocaleString('en-IN', { timeZone: 'Asia/Kolkata', day: 'numeric', month: 'short', year: 'numeric', hour: '2-digit', minute: '2-digit', hour12: true })} IST` : '—')
 
 export default function AdminSampleWorkspace({ sample }: { sample: Sample }) {
   const router = useRouter()
@@ -323,7 +324,16 @@ export default function AdminSampleWorkspace({ sample }: { sample: Sample }) {
               <li key={n.id} className="border-t border-ivory-k pt-2">
                 <div className="flex flex-wrap items-center gap-x-2 gap-y-1"><strong>{n.type.replaceAll('_', ' ')}</strong><span>→ {n.recipientEmail}</span><span className={n.status === 'SENT' ? 'text-green-700' : n.status === 'FAILED' ? 'text-red-600' : 'text-amber-700'}>{n.status}</span><span className="text-ink-m">{n.sentAt ? `Sent ${day(n.sentAt)}` : `Attempted ${day(n.attemptedAt)}`}</span>
                 {n.status === 'FAILED' && <button className="underline" disabled={busy} onClick={() => call(`${base}/notifications/${n.id}/retry`, 'POST', undefined, 'Retry completed. Refresh to confirm delivery status.')}>Retry</button>}</div>
-                <p className="mt-1 text-2xs text-ink-m">Engagement: {n.openCount ?? 0} open event{n.openCount === 1 ? '' : 's'}{n.openedAt ? ` · First opened ${day(n.openedAt)}` : ' · Not opened'} · {n.clickCount ?? 0} click event{n.clickCount === 1 ? '' : 's'}{n.clickedAt ? ` · First clicked ${day(n.clickedAt)}` : ' · No tracked clicks'}</p>
+                {n.type === 'EVALUATION_SUBMITTED_ADMIN' ? null : (
+                  <p className="mt-1 text-2xs text-ink-m">
+                    {n.openedAt ? <strong className="text-green-700">Open detected</strong> : 'No open detected'}
+                    {n.openedAt ? ` · first ${stamp(n.openedAt)}` : ''}
+                    {n.openedAt && n.openCount > 1 && n.lastOpenedAt ? ` · latest ${stamp(n.lastOpenedAt)}` : ''}
+                    {` · ${n.openCount ?? 0} image request${n.openCount === 1 ? '' : 's'}`}
+                    {n.adminOpenNotifiedAt ? ` · admin notified ${stamp(n.adminOpenNotifiedAt)}` : ''}
+                    {` · ${n.clickCount ?? 0} click event${n.clickCount === 1 ? '' : 's'}${n.clickedAt ? ` · first clicked ${day(n.clickedAt)}` : ' · no tracked clicks'}`}
+                  </p>
+                )}
                 {n.errorMessage && <p className="mt-1 text-red-600">Provider error: {n.errorMessage}</p>}
               </li>
             ))}</ul>
