@@ -34,6 +34,10 @@ type NotificationItem = {
   subject?: string | null
   errorMessage: string | null
   sentAt: string
+  openedAt?: string | null
+  lastOpenedAt?: string | null
+  openCount?: number
+  adminOpenNotifiedAt?: string | null
 }
 type JourneyData = {
   id: string
@@ -586,6 +590,7 @@ function NotificationsPanel({ notifications, onChange }: { notifications: Notifi
             <th scope="col" className="py-2 font-normal">Stage</th>
             <th scope="col" className="py-2 font-normal">Recipient</th>
             <th scope="col" className="py-2 font-normal">Sent</th>
+            <th scope="col" className="py-2 font-normal">Email open</th>
             <th scope="col" className="py-2 font-normal">
               <span className="sr-only">Actions</span>
             </th>
@@ -609,6 +614,15 @@ function NotificationsPanel({ notifications, onChange }: { notifications: Notifi
               <td className="py-2.5 text-ink-s">{n.stageName ?? n.subject ?? '—'}</td>
               <td className="py-2.5 text-ink-s">{n.recipientEmail}</td>
               <td className="py-2.5 text-ink-m text-2xs">{new Date(n.sentAt).toLocaleString('en-IN')}</td>
+              <td className="py-2.5 text-2xs">
+                {n.openedAt ? (
+                  <>
+                    <strong className="text-green-700">Open detected</strong>
+                    <span className="block text-ink-m">first {new Date(n.openedAt).toLocaleString('en-IN')}</span>
+                    {(n.openCount ?? 0) > 1 && n.lastOpenedAt && <span className="block text-ink-m">latest {new Date(n.lastOpenedAt).toLocaleString('en-IN')} · {n.openCount} image requests</span>}
+                  </>
+                ) : n.status === 'SENT' ? <span className="text-ink-m">No open detected</span> : <span className="text-ink-m">—</span>}
+              </td>
               <td className="py-2.5">
                 {(n.status === 'FAILED' || (n.status === 'PENDING' && isLeaseExpired(n.sentAt))) && (
                   <button

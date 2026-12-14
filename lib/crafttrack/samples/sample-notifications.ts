@@ -2,6 +2,7 @@ import type { PrismaClient } from '@prisma/client'
 import { PENDING_LEASE_MS } from '../notification-lease'
 import { signCustomerPasswordSetupToken } from '../session'
 import { runWithSampleEmailTracking } from '../sample-email-tracking'
+import { INTERNAL_SAMPLE_TYPES } from '../email-open'
 import { getCraftTrackBaseUrl } from '../base-url'
 import { sendWelcomeEmail } from '../notification-email'
 import { reviewTitle, sampleStageLabel, type SampleDecision, type SampleStageName, type SampleWorkflowName } from './constants'
@@ -83,7 +84,9 @@ export async function sendLoggedSampleEmail(input: LoggedInput, deps: { db?: Not
   }
 
   try {
-    await runWithSampleEmailTracking(id, input.send)
+    // Staff-facing emails carry no tracking image (their open would otherwise be reported back to staff).
+    if (INTERNAL_SAMPLE_TYPES.includes(input.type)) await input.send()
+    else await runWithSampleEmailTracking(id, input.send)
     await db.sampleNotification.update({ where: { id }, data: { status: 'SENT', errorMessage: null, sentAt: new Date(), attemptedAt: new Date() } })
     return 'SENT'
   } catch (error) {
