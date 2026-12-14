@@ -408,6 +408,7 @@ model AdminUser {
   role                AdminRole                 @default(OWNER)
   createdAt           DateTime                  @default(now())
   passwordResetTokens AdminPasswordResetToken[]
+  emailOpenDeliveries EmailOpenDelivery[]
 
   @@map("crafttrack_admin_users")
 }
@@ -805,4 +806,36 @@ model SampleNotification {
 
   @@index([sampleOrderId])
   @@map("crafttrack_sample_notifications")
+}
+
+enum EmailOpenDeliveryStatus {
+  PENDING
+  SENDING
+  SENT
+  FAILED
+}
+
+/// One "Open detected" notice to ONE admin about ONE customer email. This is the durable record that prevents a
+/// successful recipient from being emailed again and lets a failed recipient be retried on its own.
+/// kind = 'sample' (crafttrack_sample_notifications) or 'production' (crafttrack_notifications); notificationId has no
+/// foreign key because it points at one of those two tables.
+/// Claiming: a row is taken with a conditional UPDATE on (status, attempts, availableAt); while SENDING, availableAt is
+/// the lease expiry. After a failure availableAt is the next retry time. At most MAX_ATTEMPTS attempts.
+model EmailOpenDelivery {
+  id             String                  @id @default(cuid())
+  kind           String
+  notificationId String
+  adminUserId    String
+  admin          AdminUser               @relation(fields: [adminUserId], references: [id], onDelete: Cascade)
+  status         EmailOpenDeliveryStatus @default(PENDING)
+  attempts       Int                     @default(0)
+  availableAt    DateTime                @default(now())
+  sentAt         DateTime?
+  lastError      String?
+  createdAt      DateTime                @default(now())
+  updatedAt      DateTime                @updatedAt
+
+  @@unique([kind, notificationId, adminUserId])
+  @@index([status, availableAt])
+  @@map("crafttrack_email_open_deliveries")
 }

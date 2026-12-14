@@ -42,6 +42,7 @@ const LATER_MIGRATION_TABLES = {
   '20261207090000_crafttrack_admin_password_reset': ['crafttrack_admin_password_reset_tokens'],
   '20261207110000_crafttrack_production_updates_and_order_specs': ['crafttrack_production_update_media', 'crafttrack_production_updates'],
   '20261212120000_crafttrack_sample_tracking': SAMPLE_TABLES,
+  '20261214230000_crafttrack_email_open_deliveries': ['crafttrack_email_open_deliveries'],
 }
 const LATER_TABLES = Object.values(LATER_MIGRATION_TABLES).flat().sort()
 
