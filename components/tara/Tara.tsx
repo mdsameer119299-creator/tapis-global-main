@@ -78,9 +78,9 @@ export default function Tara() {
     try {
       const history = historyBase.filter((m) => m.text).slice(-10).map((m) => ({ role: m.role === 'tara' ? 'assistant' : 'user', content: m.text }))
       const res = await fetch('/api/tara', { method: 'POST', headers: { 'content-type': 'application/json' }, body: JSON.stringify({ messages: history }) })
-      const data = (await res.json()) as { available?: boolean; reply?: string | null }
+      const data = (await res.json()) as { available?: boolean; reply?: string | null; handoffSuggested?: boolean }
       if (currentRequest !== requestId.current) return
-      setAiOn(Boolean(data.available)); if (data.available && data.reply) pushTara(data.reply); else pushTara('I can still help you explore materials and constructions, or you can keep asking questions.', 'materials')
+      setAiOn(Boolean(data.available)); if (data.available && data.reply) { pushTara(data.reply); if (data.handoffSuggested) openLead('human') } else pushTara('I can still help you explore materials and constructions, or you can keep asking questions.', 'materials')
     } catch { if (currentRequest === requestId.current) pushTara('I had trouble responding just now. Please try your question again, or explore materials below.', 'materials') }
     finally { if (currentRequest === requestId.current) setBusy(false) }
   }
