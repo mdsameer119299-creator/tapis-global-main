@@ -46,7 +46,7 @@ function verifiedFallback(message: string): string | null {
   const text = message.trim().toLowerCase()
 
   // Sample requests are captured without promising availability or charges.
-  if (/\b(need (?:a )?sample|request (?:a )?sample|sample request|sample before (?:placing )?(?:an )?order|sample for approval|send (?:me )?(?:a )?sample|want (?:a )?sample|sample availability|sample charges|are samples available|is (?:a )?sample available|can (?:i|we) get (?:a )?sample|do you (?:provide|offer) samples?)\b/.test(text)) {
+  if (/\b(need (?:a )?sample|request (?:a )?sample|sample request|sample before (?:placing )?(?:an )?order|sample for approval|send (?:me )?(?:a )?sample|want (?:a )?sample|sample availability|sample charges|are samples available|is (?:a )?sample available|can (?:i|we) get (?:a )?sample|do you (?:provide|offer|have) samples?|i need (?:a )?samples?|can (?:i|we) request (?:a )?sample)\b/.test(text)) {
     return `Yes, you can request a sample. The sample format, availability, charges and timing depend on the product, material, design and specifications, so our team will confirm them for your project. Use Talk to an Expert or the enquiry form to send us your requirement, and we will pass it to the TAPIS GLOBAL team. ${commercialNextQuestion(text)}`
   }
 
