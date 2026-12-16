@@ -47,6 +47,8 @@ export const EVENTS = {
   taraMessageSent:      'tara_message_sent',
   taraConversationStarted: 'tara_conversation_started',
   taraBuyerTypeDetected: 'tara_buyer_type_detected',
+  taraProductInterest: 'tara_product_interest',
+  taraDestinationDetected: 'tara_destination_detected',
   taraQuickAction:      'tara_quick_action',
   taraCategorySelected: 'tara_category_selected',
   taraMaterialSelected: 'tara_material_selected',
