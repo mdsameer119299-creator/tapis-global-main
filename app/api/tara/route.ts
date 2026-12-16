@@ -22,6 +22,16 @@ const SAFE_FALLBACK = 'I could not verify that information from our knowledge ba
 // Single source of truth for TARA's greeting (see lib/tara/knowledge/personality.ts) — reused as-is here.
 const GREETING_REPLY = TARA_GREETING
 
+
+function leadCaptureReason(message: string): string | null {
+  const text = message.toLowerCase()
+  if (/\b(moq|minimum order|minimum order quantity)\b/.test(text)) return 'MOQ'
+  if (/\b(price|pricing|cost|rate|quotation|quote|how much)\b/.test(text)) return 'pricing and quotation'
+  if (/\b(sample|samples)\b/.test(text)) return 'samples'
+  if (/\b(production time|production period|manufacturing time|manufacturing period|lead time|turnaround time|dispatch time|dispatch period|delivery time|how long)\b/.test(text)) return 'production timeline'
+  return null
+}
+
 function isGreeting(message: string): boolean {
   const normalized = message.trim().toLowerCase().replace(/[.!?]+$/g, '').trim()
   return /^(hi|hii+|hey|hello|hello there|good morning|good afternoon|good evening|namaste|salaam|salam|assalamu alaikum|howdy)$/.test(normalized)
@@ -168,7 +178,7 @@ function verifiedRetrievalFallback(query: string): string | null {
 }
 
 function withSession(res: NextResponse, sid: string, aiTurns: number): NextResponse {
-  const common = { httpOnly: true, sameSite: 'lax' as const, secure: true, path: '/api/tara', maxAge: 60 * 60 * 6 }
+  const common = { httpOnly: true, sameSite: 'lax' as const, secure: process.env.NODE_ENV === 'production', path: '/', maxAge: 60 * 60 * 24 * 30 }
   res.cookies.set('tara_sid', sid, common)
   res.cookies.set('tara_ai', signCounter(sid, aiTurns), common)
   return res
@@ -212,10 +222,10 @@ export async function POST(req: Request) {
 
   const decision = decide(needsHandoff(lastUser), aiTurns)
   if (decision === 'handoff') {
-    return withSession(NextResponse.json({ available: true, reply: HANDOFF_MSG, handoffSuggested: true }), sid, aiTurns)
+    return withSession(NextResponse.json({ available: true, reply: HANDOFF_MSG, handoffSuggested: true, leadCaptureSuggested: true, leadCaptureReason: leadCaptureReason(lastUser) || 'project enquiry' }), sid, aiTurns)
   }
   if (decision === 'quota') {
-    return withSession(NextResponse.json({ available: true, reply: QUOTA_MSG, handoffSuggested: true }), sid, aiTurns)
+    return withSession(NextResponse.json({ available: true, reply: QUOTA_MSG, handoffSuggested: true, leadCaptureSuggested: true, leadCaptureReason: leadCaptureReason(lastUser) || 'project enquiry' }), sid, aiTurns)
   }
 
   const signals = buildConversationSignals(turns)
@@ -224,7 +234,7 @@ export async function POST(req: Request) {
   const comparison = buildComparison(signals)
   const fallbackReply = comparison || verifiedFallback(signals.latestNormalized) || shortFollowUpFallback(signals) || verifiedRetrievalFallback(signals.retrievalQuery)
   if (!taraProviderAvailable()) {
-    return withSession(NextResponse.json({ available: true, reply: fallbackReply || SAFE_FALLBACK, handoffSuggested: false, degraded: true }), sid, aiTurns)
+    return withSession(NextResponse.json({ available: true, reply: fallbackReply || SAFE_FALLBACK, handoffSuggested: false, degraded: true, leadCaptureSuggested: Boolean(leadCaptureReason(lastUser)), leadCaptureReason: leadCaptureReason(lastUser) }), sid, aiTurns)
   }
 
   // Retrieval prioritizes verified product knowledge (module corpus) BEFORE
@@ -242,7 +252,7 @@ export async function POST(req: Request) {
   try {
     const reply = await taraComplete(system, turns, TARA_LIMITS.timeoutMs())
     aiTurns += 1
-    return withSession(NextResponse.json({ available: true, reply, handoffSuggested: false }), sid, aiTurns)
+    return withSession(NextResponse.json({ available: true, reply, handoffSuggested: false, leadCaptureSuggested: Boolean(leadCaptureReason(lastUser)), leadCaptureReason: leadCaptureReason(lastUser) }), sid, aiTurns)
   } catch (error) {
     console.error('[tara] provider completion failed', error instanceof Error ? error.message : 'unknown provider error')
     return withSession(NextResponse.json({ available: true, reply: fallbackReply || SAFE_FALLBACK, handoffSuggested: false, degraded: true }), sid, aiTurns)
