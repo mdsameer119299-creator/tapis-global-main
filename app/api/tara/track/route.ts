@@ -1,0 +1,62 @@
+import { NextResponse } from 'next/server'
+import { upsertTaraVisitor, taraSessionCookie } from '@/lib/tara/visitor'
+
+export const runtime = 'nodejs'
+
+const ALLOWED_EVENTS = new Set([
+  'widget_open',
+  'widget_close',
+  'message_sent',
+  'conversation_started',
+  'buyer_type_detected',
+  'product_interest',
+  'destination_detected',
+  'lead_form_opened',
+  'lead_offer_shown',
+  'lead_form_submitted',
+])
+
+function safeMetadata(input: unknown): Record<string, string | number | boolean> {
+  if (!input || typeof input !== 'object' || Array.isArray(input)) return {}
+  const out: Record<string, string | number | boolean> = {}
+  for (const [key, value] of Object.entries(input as Record<string, unknown>)) {
+    if (!['reason', 'buyer_type', 'category', 'destination', 'source'].includes(key)) continue
+    if (typeof value === 'string' && value.length <= 100 && !/[^\\s@]+@[^\\s@]+\\.[^\\s@]+/.test(value) && !/(?:\\+?\\d[\\s-]?){7,}/.test(value)) out[key] = value
+    else if (typeof value === 'number' && Number.isFinite(value)) out[key] = value
+  }
+  return out
+}
+
+export async function POST(request: Request) {
+  try {
+    const body = await request.json().catch(() => null) as { type?: string; pagePath?: string; metadata?: unknown } | null
+    if (!body?.type || !ALLOWED_EVENTS.has(body.type)) {
+      return NextResponse.json({ ok: false, error: 'Invalid activity event.' }, { status: 400 })
+    }
+
+    const { visitor, sessionId } = await upsertTaraVisitor(request, body.pagePath)
+    const metadata = safeMetadata(body.metadata)
+    await prismaEvent(visitor.id, body.type, body.pagePath, metadata)
+
+    const response = NextResponse.json({ ok: true })
+    response.headers.append('Set-Cookie', taraSessionCookie(sessionId))
+    return response
+  } catch (error) {
+    console.error('[tara-track] activity capture failed', error instanceof Error ? error.message : 'unknown')
+    return NextResponse.json({ ok: false }, { status: 503 })
+  }
+}
+
+async function prismaEvent(visitorId: string, type: string, pagePath: string | undefined, metadata: Record<string, string | number | boolean>) {
+  const { prisma } = await import('@/lib/prisma')
+  const safePath = typeof pagePath === 'string' && pagePath.startsWith('/') ? pagePath.split(/[?#]/)[0].slice(0, 300) : undefined
+  await prisma.taraEvent.create({
+    data: {
+      visitorId,
+      type,
+      pagePath: safePath,
+      category: typeof metadata.category === 'string' ? metadata.category : undefined,
+      metadata: Object.keys(metadata).length ? metadata : undefined,
+    },
+  })
+}
