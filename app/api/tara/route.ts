@@ -13,7 +13,7 @@ import {
 
 export const runtime = 'nodejs'
 
-const HANDOFF_MSG = 'I can keep helping you here. For project-specific prices, MOQ, payment terms, samples, quotations or confirmed capabilities, the TAPIS GLOBAL team must confirm the details. If you want, use Talk to the team to share your requirement; otherwise, continue chatting with me.'
+const HANDOFF_MSG = 'I can keep helping you here. For project-specific prices, MOQ, payment terms, samples, quotations or confirmed capabilities, the TAPIS GLOBAL team must confirm the details. Use Talk to the team to send your requirement to our sales team; they can follow up by email or WhatsApp using the contact details you provide. You can also continue chatting with me.'
 const QUOTA_MSG = 'We have covered a lot here. You can continue browsing categories and materials, or use Talk to the team if you want the TAPIS GLOBAL team to review your project details.'
 // Exact wording is intentional: never invent an answer when nothing verified
 // matched — say so plainly and offer the human handoff, then keep the door
@@ -47,13 +47,13 @@ function verifiedFallback(message: string): string | null {
 
   // Sample requests are captured without promising availability or charges.
   if (/\b(need (?:a )?sample|request (?:a )?sample|sample request|sample before (?:placing )?(?:an )?order|sample for approval|send (?:me )?(?:a )?sample|want (?:a )?sample|sample availability|sample charges|are samples available|is (?:a )?sample available|can (?:i|we) get (?:a )?sample|do you (?:provide|offer|have) samples?|i need (?:a )?samples?|can (?:i|we) request (?:a )?sample)\b/.test(text)) {
-    return `Yes, you can request a sample. The sample format, availability, charges and timing depend on the product, material, design and specifications, so our team will confirm them for your project. Use Talk to an Expert or the enquiry form to send us your requirement, and we will pass it to the TAPIS GLOBAL team. ${commercialNextQuestion(text)}`
+    return `Yes, you can request a sample. The sample format, availability, charges and timing depend on the product, material, design and specifications, so our team will confirm them for your project. Use Talk to an Expert or the enquiry form to send us your requirement. It will reach the TAPIS GLOBAL sales team, who can follow up by email or WhatsApp using the contact details you provide. ${commercialNextQuestion(text)}`
   }
 
   // Commercial details are never guessed. Keep the conversation moving by
   // explaining what determines a quote and asking for the next useful detail.
   if (/\b(price|prices|pricing|cost|rate|quotation|quote|moq|minimum order quantity|minimum order|payment terms|bulk order)\b/.test(text)) {
-    return `MOQ and pricing are not fixed for every rug or carpet. They depend on the design, material and fibre grade, construction, quality, size, density, colour details, customisation and total quantity. Our team reviews the specification and confirms the applicable MOQ and quotation. Use Talk to an Expert or the enquiry form to share your requirement. ${commercialNextQuestion(text)}`
+    return `MOQ and pricing are not fixed for every rug or carpet. They depend on the design, material and fibre grade, construction, quality, size, density, colour details, customisation and total quantity. Our team reviews the specification and confirms the applicable MOQ and quotation. Use Talk to an Expert or the enquiry form to share your requirement with our sales team. They can follow up by email or WhatsApp using the contact details you provide. ${commercialNextQuestion(text)}`
   }
 
   // Answer specific product-category questions from the verified catalogue registry.
