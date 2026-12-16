@@ -31,13 +31,13 @@ function safeMetadata(input: unknown): Record<string, string | number | boolean>
 }
 export async function POST(request: Request) {
   try {
-    const body = await request.json().catch(() => null) as { type?: string; pagePath?: string; metadata?: unknown; analyticsConsent?: string } | null
+    const body = await request.json().catch(() => null) as { type?: string; pagePath?: string; metadata?: unknown; analyticsConsent?: string; sessionId?: string } | null
     if (body?.analyticsConsent !== 'granted') return NextResponse.json({ ok: true, skipped: 'consent_not_granted' })
     if (!body?.type || !ALLOWED_EVENTS.has(body.type)) {
       return NextResponse.json({ ok: false, error: 'Invalid activity event.' }, { status: 400 })
     }
 
-    const { visitor, sessionId } = await upsertTaraVisitor(request, body.pagePath)
+    const { visitor, sessionId } = await upsertTaraVisitor(request, body.pagePath, body.sessionId)
     const metadata = safeMetadata(body.metadata)
     await prismaEvent(visitor.id, body.type, body.pagePath, metadata)
 
