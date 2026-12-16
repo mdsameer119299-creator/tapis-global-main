@@ -51,6 +51,23 @@ function verifiedFallback(message: string): string | null {
     return 'The right material depends on the space and the look you want. Wool is often considered for a soft, versatile rug; jute for a natural textured look; and viscose or bamboo silk for a decorative sheen. Where will you use the rug — a living room, bedroom, hotel or another space?'
   }
 
+  // Buyer-segment answers use the company's verified buyer list and ask for one
+  // practical project detail, without promising unverified capabilities.
+  if (/\b(architect|interior designer|hotel|resort|hospitality|importer|importing|distributor|wholesaler|dealer|retailer|builder|developer|oem|private label|institutional|procurement)\b/.test(text)) {
+    if (/\b(oem|private label)\b/.test(text)) {
+      return 'Yes. TAPIS GLOBAL supports OEM and private-label carpet and rug manufacturing to a buyer’s brief. The team confirms the exact product and production requirements project by project. Are you looking for an existing design to be produced under your brand, or a new custom design?'
+    }
+    if (/\b(importer|importing|distributor|wholesaler|dealer|retailer)\b/.test(text)) {
+      return 'TAPIS GLOBAL works with importers, distributors, wholesalers, dealers and furniture retailers. We manufacture carpets and rugs to buyer specifications rather than supplying from a retail ready-stock range. Which product category are you sourcing, and for which country or market?'
+    }
+    if (/\b(hotel|resort|hospitality|procurement)\b/.test(text)) {
+      return 'TAPIS GLOBAL works with hotels, resorts and hospitality procurement teams on carpet and rug requirements. The suitable construction and specifications depend on the area and expected foot traffic. Is this for guest rooms, corridors, a lobby or another area?'
+    }
+    if (/\b(architect|interior designer|builder|developer|institutional)\b/.test(text)) {
+      return 'TAPIS GLOBAL works with architects, interior designers, builders, developers and institutional buyers on specified carpet and rug projects. We can discuss design, dimensions, material, construction and quantities against your brief. What type of space or project are you specifying for?'
+    }
+  }
+
   if (/\b(ready\s*stock|in stock|available stock|stock available|ready-made|readymade)\b/.test(text)) {
     return 'TAPIS GLOBAL INTERNATIONAL PVT LTD primarily manufactures carpets and rugs to order and does not operate as a retail or ready-stock store. We can manufacture according to your required design, size, colours, material, construction and quantity. What type of carpet or rug, approximate size and quantity do you need?'
   }
