@@ -77,7 +77,7 @@ export default function Tara() {
   const [open, setOpen] = useState(false), [msgs, setMsgs] = useState<Msg[]>([]), [input, setInput] = useState('')
   const [busy, setBusy] = useState(false), [aiOn, setAiOn] = useState<boolean | null>(null), [leadMode, setLeadMode] = useState<LeadMode>(null)
   const [ctx, setCtx] = useState<{ categories: string[]; materials: string[]; constructions: string[]; handoffReason?: string; quotationRequested?: boolean; sampleRequested?: boolean; designAvailable?: boolean; capturedProject?: CapturedProjectDetails }>({ categories: [], materials: [], constructions: [] })
-  const scrollRef = useRef<HTMLDivElement>(null), initialized = useRef(false), requestId = useRef(0), companyInfoShown = useRef(false)
+  const scrollRef = useRef<HTMLDivElement>(null), initialized = useRef(false), requestId = useRef(0), companyInfoShown = useRef(false), conversationStarted = useRef(false)
 
   useEffect(() => { if (open && !initialized.current) { initialized.current = true; setMsgs(initialMessages()) } }, [open])
   useEffect(() => { scrollRef.current?.scrollTo({ top: scrollRef.current.scrollHeight, behavior: 'smooth' }) }, [msgs, leadMode])
@@ -87,7 +87,7 @@ export default function Tara() {
   useEffect(() => { document.body.dataset.taraOpen = open ? 'true' : 'false'; return () => { document.body.dataset.taraOpen = 'false' } }, [open])
   function openWidget() { setOpen(true); trackEvent(EVENTS.taraOpen, { source: typeof window !== 'undefined' ? window.location.pathname : undefined }) }
   function closeWidget() { setOpen(false); trackEvent(EVENTS.taraClose) }
-  function restart() { requestId.current += 1; setBusy(false); setAiOn(null); setInput(''); setLeadMode(null); setCtx({ categories: [], materials: [], constructions: [], quotationRequested: false, sampleRequested: false, designAvailable: false }); companyInfoShown.current = false; initialized.current = true; setMsgs(initialMessages()) }
+  function restart() { conversationStarted.current = false; requestId.current += 1; setBusy(false); setAiOn(null); setInput(''); setLeadMode(null); setCtx({ categories: [], materials: [], constructions: [], quotationRequested: false, sampleRequested: false, designAvailable: false }); companyInfoShown.current = false; initialized.current = true; setMsgs(initialMessages()) }
   function pushTara(text: string, cards: CardKind = null) { setMsgs((m) => { const last = m[m.length - 1]; return last && last.role === 'tara' && last.text === text ? m : [...m, mk('tara', text, cards)] }) }
   function addChoice(userText: string, taraText: string, cards: CardKind = null) { setMsgs((m) => [...m.map((x) => x.cards ? { ...x, cards: null } : x), mk('user', userText), mk('tara', taraText, cards)]) }
   function chooseMaterial(id: string, name: string) { setCtx((c) => ({ ...c, materials: Array.from(new Set([...c.materials, id])) })); trackEvent(EVENTS.taraMaterialSelected, { material: id }); const mat = TARA_MATERIALS.find((x) => x.id === id); addChoice(name, `${name} — ${mat?.notes ?? ''} Typical use: ${mat?.applications ?? ''} Would you like to compare constructions, or tell me about your project?`, 'constructions') }
@@ -111,6 +111,8 @@ export default function Tara() {
     const sampleSignal = /\b(samples?)\b/.test(normalized)
     const designSignal = /\b(my design|our design|own design|design file|artwork ready|design is ready|have the design)\b/.test(normalized)
     const capturedProject = extractProjectDetails(historyBase)
+    if (!conversationStarted.current) { conversationStarted.current = true; trackEvent(EVENTS.taraConversationStarted, { source: typeof window !== 'undefined' ? window.location.pathname : undefined }) }
+    if (capturedProject.buyerType) trackEvent(EVENTS.taraBuyerTypeDetected, { buyer_type: capturedProject.buyerType })
     setCtx((current) => ({ ...current, capturedProject: { product: capturedProject.product || current.capturedProject?.product || '', dimensions: capturedProject.dimensions || current.capturedProject?.dimensions || '', quantity: capturedProject.quantity || current.capturedProject?.quantity || '', destination: capturedProject.destination || current.capturedProject?.destination || '', buyerType: capturedProject.buyerType || current.capturedProject?.buyerType || '' }, quotationRequested: current.quotationRequested || quotationSignal, sampleRequested: current.sampleRequested || sampleSignal, designAvailable: current.designAvailable || designSignal }))
     setMsgs((m) => [...m.map((x) => x.cards ? { ...x, cards: null } : x), userMsg]); trackEvent(EVENTS.taraMessageSent)
     const currentRequest = ++requestId.current
