@@ -8,7 +8,7 @@ let pass = 0, fail = 0
 const ok = (name, condition) => { if (condition) { pass++; console.log(`  ok  ${name}`) } else { fail++; console.log(`  FAIL ${name}`) } }
 
 ok('client does not force handoff from needsHandoff', !client.includes("if (needsHandoff(q))"))
-ok('client does not auto-open form from handoffSuggested', !/handoffSuggested\)\s*setTimeout/.test(client))
+ok('client opens the human lead form when API suggests handoff', /handoffSuggested\) openLead\('human'\)/.test(client))
 ok('lead form has explicit Back to chat', client.includes('Back to chat'))
 ok('successful lead flow has Continue chatting', client.includes('Continue chatting'))
 ok('catalogue and human lead modes are distinct', client.includes("type LeadMode = 'catalogue' | 'human' | null"))
