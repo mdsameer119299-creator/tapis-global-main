@@ -37,6 +37,10 @@ ok('TARA extracts buyer-provided product, dimensions, quantity and destination',
 ok('TARA pre-fills project fields in the human handoff form', ['ctx.capturedProject?.product', 'ctx.capturedProject?.dimensions', 'ctx.capturedProject?.quantity', 'ctx.capturedProject?.destination'].every((field) => client.includes(field)))
 ok('captured details are retained from buyer messages before opening the lead form', client.includes('extractProjectDetails(historyBase)') && client.includes('extractProjectDetails(msgs)'))
 ok('handoff preserves details captured from the latest message', client.includes('capturedProject.product || c.capturedProject?.product'))
+ok('TARA recognises buyer types from conversation text', client.includes('buyerTypes') && client.includes('capturedProject.buyerType'))
+ok('buyer type is editable in the lead form and sent to sales', client.includes('Buyer / business type') && client.includes('buyerType: f.buyerType'))
+ok('TARA tracks a conversation start once per chat session', client.includes('conversationStarted.current') && client.includes('EVENTS.taraConversationStarted'))
+ok('buyer type detection is sent as non-PII analytics metadata', client.includes('EVENTS.taraBuyerTypeDetected') && analytics.includes('tara_buyer_type_detected'))
 
 ok('quotation, sample and design intent are retained in TARA context', ['quotationRequested', 'sampleRequested', 'designAvailable'].every((signal) => client.includes(signal)))
 ok('quotation, sample and design intent are sent to sales with the enquiry', ['quotationRequested: ctx.quotationRequested', 'sampleRequested: (ctx.sampleRequested', 'designAvailable: ctx.designAvailable', 'Quotation requested:', 'Sample requested:', 'Design available:'].every((signal) => client.includes(signal)))
