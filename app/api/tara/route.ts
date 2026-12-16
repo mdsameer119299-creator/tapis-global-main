@@ -27,18 +27,30 @@ function isGreeting(message: string): boolean {
   return /^(hi|hii+|hey|hello|hello there|good morning|good afternoon|good evening|namaste|salaam|salam|assalamu alaikum|howdy)$/.test(normalized)
 }
 
+function commercialNextQuestion(context: string): string {
+  const hasProduct = /\b(jute|wool|cotton|viscose|leather|sisal|dhurrie|dhurries|kilim|kilims|hand tufted|hand knotted|coir|rug|rugs|carpet|carpets)\b/.test(context)
+  const hasDimensions = /\b\d+(?:\.\d+)?\s*(?:x|×|by)\s*\d+(?:\.\d+)?\s*(?:ft|feet|in|inch|inches|cm|mm|m|metre|meter)?\b|\b\d+(?:\.\d+)?\s*(?:ft|feet|in|inch|inches|cm|mm|m|metre|meter)\b/.test(context)
+  const hasQuantity = /\b\d[\d,]*(?:\.\d+)?\s*(?:pcs?|pieces?|units?|sets?|rolls?|sqm|sq\s*m|square\s*met(?:er|re)s?)\b|\b(quantity|qty)\s*[:=-]?\s*\d/.test(context)
+  const hasDestination = /\b(destination|ship to|shipping to|market is|country is)\b/.test(context) || /\b(india|usa|united states|uk|united kingdom|canada|australia|uae|united arab emirates|germany|france|netherlands|italy|spain|saudi arabia|qatar|kuwait|singapore|japan)\b/.test(context)
+  if (!hasProduct) return 'Which carpet or rug category are you interested in?'
+  if (!hasDimensions) return 'What approximate size or dimensions do you need?'
+  if (!hasQuantity) return 'Approximately how many pieces do you need?'
+  if (!hasDestination) return 'Which country will the order be delivered to?'
+  return 'I have the key details to start your enquiry. Would you like me to pass this request to the TAPIS GLOBAL team?'
+}
+
 function verifiedFallback(message: string): string | null {
   const text = message.trim().toLowerCase()
 
   // Sample requests are captured without promising availability or charges.
   if (/\b(need (?:a )?sample|request (?:a )?sample|sample request|sample before (?:placing )?(?:an )?order|sample for approval|send (?:me )?(?:a )?sample|want (?:a )?sample)\b/.test(text)) {
-    return 'We can pass a sample enquiry to the TAPIS GLOBAL team. Sample options, charges and timing depend on the product and specifications. Which carpet or rug category are you interested in?'
+    return `We can pass a sample enquiry to the TAPIS GLOBAL team. Sample options, charges and timing depend on the product and specifications. ${commercialNextQuestion(text)}`
   }
 
   // Commercial details are never guessed. Keep the conversation moving by
   // explaining what determines a quote and asking for the next useful detail.
   if (/\b(price|prices|pricing|cost|rate|quotation|quote|moq|minimum order quantity|payment terms|bulk order)\b/.test(text)) {
-    return 'Pricing, MOQ and payment terms depend on the product, material, construction, dimensions and order quantity. The TAPIS GLOBAL team confirms the project-specific details. To start preparing a quotation enquiry, which carpet or rug category are you sourcing?'
+    return `Pricing, MOQ and payment terms depend on the product, material, construction, dimensions and order quantity. The TAPIS GLOBAL team confirms the project-specific details. ${commercialNextQuestion(text)}`
   }
 
   // Give buyers a useful catalogue-level answer even when no AI provider is configured.
@@ -106,15 +118,7 @@ function shortFollowUpFallback(signals: ReturnType<typeof buildConversationSigna
   // Quote/sample qualification is deliberately progressive: inspect buyer
   // messages only (not TARA's own questions) and ask for one missing detail.
   if (/\b(quote|quotation|price|pricing|cost|sample|samples)\b/.test(context)) {
-    const hasProduct = /\b(jute|wool|cotton|viscose|leather|sisal|dhurrie|dhurries|kilim|kilims|hand tufted|hand knotted|coir|rug|rugs|carpet|carpets)\b/.test(context)
-    const hasDimensions = /\b\d+(?:\.\d+)?\s*(?:x|×|by)\s*\d+(?:\.\d+)?\s*(?:ft|feet|in|inch|inches|cm|mm|m|metre|meter)?\b|\b\d+(?:\.\d+)?\s*(?:ft|feet|in|inch|inches|cm|mm|m|metre|meter)\b/.test(context)
-    const hasQuantity = /\b\d[\d,]*(?:\.\d+)?\s*(?:pcs?|pieces?|units?|sets?|rolls?|sqm|sq\s*m|square\s*met(?:er|re)s?)\b|\b(quantity|qty)\s*[:=-]?\s*\d/.test(context)
-    const hasDestination = /\b(destination|ship to|shipping to|market is|country is)\b/.test(context) || /\b(india|usa|united states|uk|united kingdom|canada|australia|uae|united arab emirates|germany|france|netherlands|italy|spain|saudi arabia|qatar|kuwait|singapore|japan)\b/.test(context)
-    if (!hasProduct) return 'Of course. Which carpet or rug category are you interested in?'
-    if (!hasDimensions) return 'Thanks. What approximate size or dimensions do you need?'
-    if (!hasQuantity) return 'Got it. Approximately how many pieces do you need?'
-    if (!hasDestination) return 'Which country will the order be delivered to?'
-    return 'Thanks, I have the key details to start your enquiry. Would you like me to pass this quotation or sample request to the TAPIS GLOBAL team?'
+    return commercialNextQuestion(context)
   }
 
   if (/\b(hotel|hospitality|resort|guest room|lobby|corridor)\b/.test(context) &&
