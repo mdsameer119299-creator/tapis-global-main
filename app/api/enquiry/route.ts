@@ -219,8 +219,15 @@ export async function POST(req: Request) {
     if (parsed.formType === 'tara') {
       try {
         const fields = parsed.fields
-        const visitorResult = fields.analyticsConsent === 'granted' ? await upsertTaraVisitor(req, fields.current_page || fields.landing_page, fields.analyticsSessionId) : null
-        const visitor = visitorResult?.visitor
+        let visitor: Awaited<ReturnType<typeof upsertTaraVisitor>>['visitor'] | undefined
+        if (fields.analyticsConsent === 'granted') {
+          try {
+            const visitorResult = await upsertTaraVisitor(req, fields.current_page || fields.landing_page, fields.analyticsSessionId)
+            visitor = visitorResult.visitor
+          } catch (visitorError) {
+            console.error('[tara-lead] optional visitor attribution failed', visitorError instanceof Error ? visitorError.message : 'unknown')
+          }
+        }
         const lead = await prisma.taraLead.create({
           data: {
             visitorId: visitor?.id,
