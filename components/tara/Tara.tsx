@@ -45,7 +45,7 @@ type CapturedProjectDetails = { product: string; dimensions: string; quantity: s
 function extractProjectDetails(messages: Msg[]): CapturedProjectDetails {
   const buyerText = messages.filter((message) => message.role === 'user').map((message) => message.text).join(' | ')
   const text = buyerText.toLowerCase()
-  const productMatch = buyerText.match(/\b(hand[ -]?tufted (?:rugs?|carpets?)|hand[ -]?knotted (?:rugs?|carpets?)|wall[ -]to[ -]wall carpets?|flatweave rugs?|jute(?: and| &)? sisal rugs?|jute rugs?|sisal rugs?|leather rugs?|shaggy rugs?|area rugs?|wool rugs?|cotton rugs?|viscose rugs?|dhurries?|durries?|kilims?|coir mats?|rugs?|carpets?)\b/i)
+  const productMatch = buyerText.match(/\b(hand[ -]?tufted (?:rugs?|carpets?)|hand[ -]?knotted (?:rugs?|carpets?)|wall[ -]to[ -]wall carpets?|flatweave rugs?|jute(?: and| &)? sisal rugs?|jute (?:rugs?|carpets?)|sisal rugs?|leather (?:rugs?|carpets?)|shaggy (?:rugs?|carpets?)|area rugs?|wool rugs?|cotton rugs?|viscose rugs?|dhurries?|dhurries|dhurry|durries?|durry|kilims?|coir mats?|rugs?|carpets?)\b/i)
   const dimensionMatch = buyerText.match(/\b\d+(?:\.\d+)?\s*(?:ft|feet|foot|in|inch|inches|cm|mm|m|metres?|meters?|')\s*(?:x|×|by)\s*\d+(?:\.\d+)?\s*(?:ft|feet|foot|in|inch|inches|cm|mm|m|metres?|meters?|')?\b|\b\d+(?:\.\d+)?\s*(?:x|×|by)\s*\d+(?:\.\d+)?\s*(?:ft|feet|foot|in|inch|inches|cm|mm|m|metres?|meters?)\b|\b\d+(?:\.\d+)?\s*(?:ft|feet|foot|in|inch|inches|cm|mm|m|metres?|meters?)\b/i)
   const quantityMatch = buyerText.match(/\b(?:around|about|approx(?:imately)?|roughly)?\s*\d[\d,]*(?:\.\d+)?\s*(?:pcs?|pieces?|units?|sets?|rolls?|rugs?|carpets?|mats?|dhurries|kilims)\b/i) || buyerText.match(/\b(?:quantity|qty)\s*[:=-]?\s*\d[\d,]*/i)
   const destinations: Array<[RegExp, string]> = [
