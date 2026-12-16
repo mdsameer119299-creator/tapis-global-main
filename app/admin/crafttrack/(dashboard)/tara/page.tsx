@@ -25,13 +25,13 @@ export default async function TaraLeadIntelligencePage() {
     prisma.taraLead.count({ where: { OR: [{ sampleRequirement: { not: null } }, { question: { contains: 'sample', mode: 'insensitive' } }] } }),
     prisma.taraLead.findMany({ orderBy: { createdAt: 'desc' }, take: 60, include: { visitor: { select: { country: true, city: true, region: true } } } }),
     prisma.taraVisitor.findMany({ orderBy: { lastSeenAt: 'desc' }, take: 500, select: { country: true, city: true, region: true, lastSeenAt: true, _count: { select: { events: true, leads: true } } } }),
-    prisma.taraEvent.findMany({ orderBy: { createdAt: 'desc' }, take: 500, select: { type: true, category: true, createdAt: true, visitor: { select: { country: true, city: true } } } }),
+    prisma.taraEvent.groupBy({ by: ['type'], _count: { _all: true } }),
   ])
 
   const countries = countBy(visitors, (v) => v.country)
   const buyerTypes = countBy(leads, (lead) => lead.buyerType)
   const products = countBy(leads, (lead) => lead.product)
-  const eventCounts = countBy(events, (event) => event.type)
+  const eventCounts = events.map((event) => [event.type, event._count._all] as [string, number]).sort((a, b) => b[1] - a[1])
   const recentVisitors = visitors.slice(0, 12)
   const completedHandoffCount = leadCount
 
@@ -63,12 +63,12 @@ export default async function TaraLeadIntelligencePage() {
           {countries.length ? countries.map(([name, count]) => <div key={name} className="mb-3"><div className="mb-1 flex justify-between text-sm"><span>{name}</span><span className="text-ink-m">{count}</span></div><div className="h-1.5 overflow-hidden rounded bg-ivory"><div className="h-full rounded bg-gold" style={{ width: Math.max(4, count / Math.max(1, countries[0][1]) * 100) + '%' }} /></div></div>) : <p className="text-sm text-ink-m">No visitor location data yet.</p>}
         </div>
         <div className="rounded-lg border border-ivory-k bg-white p-5">
-          <h2 className="font-display text-lg text-ink">Buyer types</h2>
+          <h2 className="font-display text-lg text-ink">Recent buyer types</h2>
           <p className="mb-4 mt-1 text-xs text-ink-m">Based on submitted enquiries.</p>
           {buyerTypes.length ? buyerTypes.map(([name, count]) => <div key={name} className="flex justify-between border-b border-ivory-k py-2 text-sm"><span>{name}</span><span className="text-ink-m">{count}</span></div>) : <p className="text-sm text-ink-m">Buyer types will appear as leads arrive.</p>}
         </div>
         <div className="rounded-lg border border-ivory-k bg-white p-5">
-          <h2 className="font-display text-lg text-ink">Product interests</h2>
+          <h2 className="font-display text-lg text-ink">Recent product interests</h2>
           <p className="mb-4 mt-1 text-xs text-ink-m">Products recorded on buyer enquiries.</p>
           {products.length ? products.map(([name, count]) => <div key={name} className="flex justify-between border-b border-ivory-k py-2 text-sm"><span>{name}</span><span className="text-ink-m">{count}</span></div>) : <p className="text-sm text-ink-m">Product interests will appear as leads arrive.</p>}
         </div>
