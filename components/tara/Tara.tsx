@@ -21,9 +21,24 @@ const mk = (role: Msg['role'], text: string, cards: CardKind = null): Msg => ({ 
 const GREETING = TARA_GREETING
 const initialMessages = () => [mk('tara', GREETING)]
 
-function trackTaraActivity(type: string, metadata: Record<string, string> = {}) {
-  if (typeof window === 'undefined' || readConsent() !== 'granted') return
-  void fetch('/api/tara/track', { method: 'POST', headers: { 'content-type': 'application/json' }, body: JSON.stringify({ type, pagePath: window.location.pathname, metadata, analyticsConsent: 'granted' }), keepalive: true }).catch(() => undefined)
+let taraActivitySessionId: string | null = null
+
+function getTaraActivitySessionId(): string {
+  if (taraActivitySessionId) return taraActivitySessionId
+  try {
+    const saved = sessionStorage.getItem('tgi_tara_activity_sid')
+    if (saved && /^[a-f0-9]{32}$/.test(saved)) taraActivitySessionId = saved
+  } catch { /* session storage may be unavailable */ }
+  if (!taraActivitySessionId) {
+    taraActivitySessionId = crypto.randomUUID().replace(/-/g, '')
+    try { sessionStorage.setItem('tgi_tara_activity_sid', taraActivitySessionId) } catch { /* best effort */ }
+  }
+  return taraActivitySessionId
+}
+
+function trackTaraActivity(type: string, metadata: Record<string, string> = {}): Promise<void> {
+  if (typeof window === 'undefined' || readConsent() !== 'granted') return Promise.resolve()
+  return fetch('/api/tara/track', { method: 'POST', headers: { 'content-type': 'application/json' }, body: JSON.stringify({ type, pagePath: window.location.pathname, metadata, analyticsConsent: 'granted', sessionId: getTaraActivitySessionId() }), keepalive: true }).then(() => undefined).catch(() => undefined)
 }
 
 type QuickAction = { icon: string; label: string } & (
@@ -116,14 +131,14 @@ export default function Tara() {
 
   async function send(text: string) {
     const q = text.trim(); if (!q || busy) return
-    setInput(''); setLeadMode(null); setLeadOffer(null); setBusy(true); trackTaraActivity('message_sent')
+    setInput(''); setLeadMode(null); setLeadOffer(null); setBusy(true); void trackTaraActivity('message_sent')
     const userMsg = mk('user', q), historyBase = [...msgs, userMsg]
     const normalized = q.toLowerCase()
     const quotationSignal = /\b(quote|quotation|quotations)\b/.test(normalized)
     const sampleSignal = /\b(samples?)\b/.test(normalized)
     const designSignal = /\b(my design|our design|own design|design file|artwork ready|design is ready|have the design)\b/.test(normalized)
     const capturedProject = extractProjectDetails(historyBase)
-    if (!conversationStarted.current) { conversationStarted.current = true; trackEvent(EVENTS.taraConversationStarted, { source: typeof window !== 'undefined' ? window.location.pathname : undefined }); trackTaraActivity('conversation_started') }
+    if (!conversationStarted.current) { conversationStarted.current = true; trackEvent(EVENTS.taraConversationStarted, { source: typeof window !== 'undefined' ? window.location.pathname : undefined }); void trackTaraActivity('conversation_started') }
     if (capturedProject.buyerType && capturedProject.buyerType !== ctx.capturedProject?.buyerType) { trackEvent(EVENTS.taraBuyerTypeDetected, { buyer_type: capturedProject.buyerType }); trackTaraActivity('buyer_type_detected', { buyer_type: capturedProject.buyerType }) }
     if (capturedProject.product && capturedProject.product !== ctx.capturedProject?.product) { trackEvent(EVENTS.taraProductInterest, { category: capturedProject.product }); trackTaraActivity('product_interest', { category: capturedProject.product }) }
     if (capturedProject.destination && capturedProject.destination !== ctx.capturedProject?.destination) { trackEvent(EVENTS.taraDestinationDetected, { destination: capturedProject.destination }); trackTaraActivity('destination_detected', { destination: capturedProject.destination }) }
