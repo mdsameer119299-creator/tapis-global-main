@@ -16,11 +16,14 @@ function Metric({ label, value, note }: { label: string; value: number; note: st
 }
 
 export default async function TaraLeadIntelligencePage() {
-  const [visitorCount, conversationCount, leadCount, hotLeadCount, leads, visitors, events] = await Promise.all([
+  const [visitorCount, conversationCount, leadCount, hotLeadCount, quotationRequestCount, sampleRequestCount, completedHandoffCount, leads, visitors, events] = await Promise.all([
     prisma.taraVisitor.count(),
     prisma.taraEvent.count({ where: { type: 'conversation_started' } }),
     prisma.taraLead.count(),
     prisma.taraLead.count({ where: { leadTemperature: 'hot' } }),
+    prisma.taraLead.count({ where: { OR: [{ question: { contains: 'price', mode: 'insensitive' } }, { question: { contains: 'pricing', mode: 'insensitive' } }, { question: { contains: 'quote', mode: 'insensitive' } }, { question: { contains: 'moq', mode: 'insensitive' } }, { inquiryType: { contains: 'quote', mode: 'insensitive' } }] } }),
+    prisma.taraLead.count({ where: { OR: [{ sampleRequirement: { not: null } }, { question: { contains: 'sample', mode: 'insensitive' } }] } }),
+    prisma.taraEvent.count({ where: { type: 'lead_submitted' } }),
     prisma.taraLead.findMany({ orderBy: { createdAt: 'desc' }, take: 60, include: { visitor: { select: { country: true, city: true, region: true } } } }),
     prisma.taraVisitor.findMany({ orderBy: { lastSeenAt: 'desc' }, take: 500, select: { country: true, city: true, region: true, lastSeenAt: true, _count: { select: { events: true, leads: true } } } }),
     prisma.taraEvent.findMany({ orderBy: { createdAt: 'desc' }, take: 500, select: { type: true, category: true, createdAt: true, visitor: { select: { country: true, city: true } } } }),
@@ -43,17 +46,20 @@ export default async function TaraLeadIntelligencePage() {
         <span className="rounded-full border border-ivory-k bg-white px-3 py-2 text-xs text-ink-m">Live database records · refresh page for latest</span>
       </div>
 
-      <section className="grid gap-4 sm:grid-cols-2 xl:grid-cols-4">
+      <section className="grid gap-4 sm:grid-cols-2 xl:grid-cols-3">
         <Metric label="Unique TARA visitors" value={visitorCount} note="Anonymous first-party sessions" />
         <Metric label="Conversations started" value={conversationCount} note="Visitors who sent a first message" />
         <Metric label="Captured sales leads" value={leadCount} note="Enquiries saved to the database" />
         <Metric label="Hot leads" value={hotLeadCount} note="Server-scored high-intent enquiries" />
+        <Metric label="Pricing / MOQ requests" value={quotationRequestCount} note="Buyers asking for commercial details" />
+        <Metric label="Sample requests" value={sampleRequestCount} note="Sample interest captured in enquiries" />
+        <Metric label="Completed handoffs" value={completedHandoffCount} note="Leads saved successfully for sales follow-up" />
       </section>
 
       <section className="grid gap-5 lg:grid-cols-3">
         <div className="rounded-lg border border-ivory-k bg-white p-5">
           <h2 className="font-display text-lg text-ink">Visitor countries</h2>
-          <p className="mb-4 mt-1 text-xs text-ink-m">Approximate location from hosting network headers.</p>
+          <p className="mb-4 mt-1 text-xs text-ink-m">Approximate location from hosting network headers · recent sessions.</p>
           {countries.length ? countries.map(([name, count]) => <div key={name} className="mb-3"><div className="mb-1 flex justify-between text-sm"><span>{name}</span><span className="text-ink-m">{count}</span></div><div className="h-1.5 overflow-hidden rounded bg-ivory"><div className="h-full rounded bg-gold" style={{ width: Math.max(4, count / Math.max(1, countries[0][1]) * 100) + '%' }} /></div></div>) : <p className="text-sm text-ink-m">No visitor location data yet.</p>}
         </div>
         <div className="rounded-lg border border-ivory-k bg-white p-5">
