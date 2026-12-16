@@ -245,8 +245,14 @@ export async function POST(req: Request) {
             attribution: { landing_page: fields.landing_page || null, current_page: fields.current_page || null, referrer: fields.referrer || null, utm_source: fields.utm_source || null, utm_medium: fields.utm_medium || null, utm_campaign: fields.utm_campaign || null, utm_content: fields.utm_content || null, utm_term: fields.utm_term || null },
           },
         })
-        if (visitor) await prisma.taraEvent.create({ data: { visitorId: visitor.id, type: 'lead_submitted', category: fields.product || undefined, metadata: { leadId: lead.id, leadTemperature: fields.leadTemperature || 'nurture' } } })
         taraLeadSaved = true
+        if (visitor) {
+          try {
+            await prisma.taraEvent.create({ data: { visitorId: visitor.id, type: 'lead_submitted', category: fields.product || undefined, metadata: { leadId: lead.id, leadTemperature: fields.leadTemperature || 'nurture' } } })
+          } catch (eventError) {
+            console.error('[tara-lead] activity event save failed', eventError instanceof Error ? eventError.message : 'unknown')
+          }
+        }
       } catch (error) {
         console.error('[tara-lead] database save failed', error instanceof Error ? error.message : 'unknown')
         if (process.env.NODE_ENV === 'production') return NextResponse.json({ ok: false, error: 'We could not securely save your enquiry. Please try again or email our team.' }, { status: 503 })
