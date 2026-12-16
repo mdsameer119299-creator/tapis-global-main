@@ -35,6 +35,8 @@ const QUICK_ACTIONS: QuickAction[] = [
   { icon: '🎨', label: 'Design Ideas', kind: 'message', message: 'Show me some design ideas for my project.' },
   { icon: '🏨', label: 'Hospitality Solutions', kind: 'message', message: 'I need carpets for a hotel or hospitality project.' },
   { icon: '🏠', label: 'Residential Rugs', kind: 'message', message: 'I need a rug for my home.' },
+  { icon: '📝', label: 'Request a Quote', kind: 'message', message: 'I would like a quotation for my carpet or rug requirement.' },
+  { icon: '🧪', label: 'Request a Sample', kind: 'message', message: 'I would like to request a sample. Please guide me.' },
   { icon: '📦', label: 'Request Catalogue', kind: 'catalogue' },
   { icon: '💬', label: 'Talk to an Expert', kind: 'human' },
   { icon: '🚚', label: 'Track My Order', kind: 'crafttrack' },
