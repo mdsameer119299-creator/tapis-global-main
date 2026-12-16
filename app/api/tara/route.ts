@@ -28,10 +28,13 @@ function isGreeting(message: string): boolean {
 }
 
 function commercialNextQuestion(context: string): string {
-  const hasProduct = /\b(jute|wool|cotton|viscose|leather|sisal|dhurrie|dhurries|kilim|kilims|hand tufted|hand knotted|coir|rug|rugs|carpet|carpets)\b/.test(context)
-  const hasDimensions = /\b\d+(?:\.\d+)?\s*(?:x|×|by)\s*\d+(?:\.\d+)?\s*(?:ft|feet|in|inch|inches|cm|mm|m|metre|meter)?\b|\b\d+(?:\.\d+)?\s*(?:ft|feet|in|inch|inches|cm|mm|m|metre|meter)\b/.test(context)
-  const hasQuantity = /\b\d[\d,]*(?:\.\d+)?\s*(?:pcs?|pieces?|units?|sets?|rolls?|sqm|sq\s*m|square\s*met(?:er|re)s?)\b|\b(quantity|qty)\s*[:=-]?\s*\d/.test(context)
-  const hasDestination = /\b(destination|ship to|shipping to|market is|country is)\b/.test(context) || /\b(india|usa|united states|uk|united kingdom|canada|australia|uae|united arab emirates|germany|france|netherlands|italy|spain|saudi arabia|qatar|kuwait|singapore|japan)\b/.test(context)
+  const text = context.toLowerCase().replace(/[’']/g, "'")
+  const hasProduct = /\b(jute|wool|cotton|viscose|leather|sisal|dhurrie|dhurries|kilim|kilims|hand[\s-]?tufted|hand[\s-]?knotted|coir|rug|rugs|carpet|carpets)\b/.test(text)
+  // Recognize common buyer formats, including units on both dimensions.
+  const hasDimensions = /\b\d+(?:\.\d+)?\s*(?:ft|feet|foot|in|inch|inches|cm|mm|m|metres?|meters?|')\s*(?:x|×|by)\s*\d+(?:\.\d+)?\s*(?:ft|feet|foot|in|inch|inches|cm|mm|m|metres?|meters?|')?\b|\b\d+(?:\.\d+)?\s*(?:x|×|by)\s*\d+(?:\.\d+)?\s*(?:ft|feet|foot|in|inch|inches|cm|mm|m|metres?|meters?)\b|\b\d+(?:\.\d+)?\s*(?:ft|feet|foot|in|inch|inches|cm|mm|m|metres?|meters?)\b/i.test(text)
+  // Approximate counts and product-specific units such as "500 rugs" count too.
+  const hasQuantity = /\b(?:around|about|approx(?:imately)?|roughly)?\s*\d[\d,]*(?:\.\d+)?\s*(?:pcs?|pieces?|units?|sets?|rolls?|rugs?|carpets?|mats?|dhurries|kilims|sqm|sq\s*m|square\s*met(?:er|re)s?)\b|\b(quantity|qty)\s*[:=-]?\s*\d/.test(text)
+  const hasDestination = /\b(destination|ship to|shipping to|deliver to|delivery to|market is|country is|for the .* market)\b/.test(text) || /\b(india|usa|united states|uk|united kingdom|britain|canada|australia|uae|united arab emirates|dubai|abu dhabi|germany|france|netherlands|holland|italy|spain|saudi arabia|qatar|kuwait|singapore|japan|new zealand|south africa|switzerland|ireland|belgium|sweden|norway|denmark)\b/.test(text)
   if (!hasProduct) return 'Which carpet or rug category are you interested in?'
   if (!hasDimensions) return 'What approximate size or dimensions do you need?'
   if (!hasQuantity) return 'Approximately how many pieces do you need?'
