@@ -31,7 +31,7 @@ function verifiedFallback(message: string): string | null {
   const text = message.trim().toLowerCase()
 
   // Sample requests are captured without promising availability or charges.
-  if (/\\b(need (?:a )?sample|request (?:a )?sample|sample request|sample before (?:placing )?(?:an )?order|sample for approval|send (?:me )?(?:a )?sample|want (?:a )?sample)\\b/.test(text)) {
+  if (/\b(need (?:a )?sample|request (?:a )?sample|sample request|sample before (?:placing )?(?:an )?order|sample for approval|send (?:me )?(?:a )?sample|want (?:a )?sample)\b/.test(text)) {
     return 'We can pass a sample enquiry to the TAPIS GLOBAL team. Sample options, charges and timing depend on the product and specifications. Which carpet or rug category are you interested in, and what destination country should we note?'
   }
 
