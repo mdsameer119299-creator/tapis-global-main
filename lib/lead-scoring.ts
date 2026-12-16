@@ -80,7 +80,7 @@ export function scoreLeadFromFields(formType: string, fields: Record<string, str
   const summary = fields.taraSummary || ''
   const lower = summary.toLowerCase()
   const listFrom = (label: string): string[] => {
-    const m = new RegExp(`${label}:\\s*([^|]+)`, 'i').exec(summary)
+    const m = new RegExp(`${label}:\s*([^|]+)`, 'i').exec(summary)
     return m ? m[1].split(',').map((s) => s.trim()).filter(Boolean) : []
   }
   return scoreLead({
@@ -96,8 +96,8 @@ export function scoreLeadFromFields(formType: string, fields: Record<string, str
     destination: fields.destination || fields.country,
     designAvailable: fields.designAvailable === 'yes' || fields.designAvailable === 'true',
     catalogueRequested: fields.catalogueRequested === 'yes' || formType === 'catalogue',
-    sampleRequested: fields.sampleRequested === 'yes' || /sample requested:\\s*yes\\b/i.test(summary) || Boolean(fields.sampleRequirement && !/^(no|none|not required|n\\/a)$/i.test(fields.sampleRequirement.trim())),
-    quotationRequested: fields.quotationRequested === 'yes' || /quotation requested:\\s*yes\\b/i.test(summary),
+    sampleRequested: fields.sampleRequested === 'yes' || /sample requested:\s*yes\b/i.test(summary) || Boolean(fields.sampleRequirement && !/^(no|none|not required|n\/a)$/i.test(fields.sampleRequirement.trim())),
+    quotationRequested: fields.quotationRequested === 'yes' || /quotation requested:\s*yes\b/i.test(summary),
     handoffRequested: formType === 'tara',
     sourcePath: fields.landing_page,
   })
