@@ -20,10 +20,10 @@ ok('healthy provider path still retrieves verified context', /retrieveContext\(s
 ok('healthy provider path still calls AI completion', /await taraComplete\(system, turns/.test(route))
 ok('explicit handoff decision occurs before provider availability check', route.indexOf("decision === 'handoff'") < route.indexOf('!taraProviderAvailable()'))
 
-ok('commercial pricing and MOQ questions receive a safe next step', /Pricing, MOQ and payment terms depend on the product/.test(route) && /price\|prices\|pricing\|cost/.test(route))
+ok('commercial pricing and MOQ questions receive a safe next step', route.includes('Pricing, MOQ and payment terms depend on the product') && route.includes('price|prices|pricing|cost|rate|quotation|quote|moq'))
 ok('product-range questions use the verified category registry', /TARA_CATEGORIES\.map/.test(route) && /product range/.test(route))
 ok('material questions use the verified material registry', /TARA_MATERIALS\.map/.test(route) && /available materials/.test(route))
-ok('material recommendations ask about the buyer use-case', /right material depends on the space/.test(route) && /Where will you use the rug/.test(route))
+ok('material recommendations ask about the buyer use-case', route.includes('right material depends on the space') && route.includes('Where will you use the rug'))
 
 console.log(`\n${pass} passed, ${fail} failed`)
 process.exit(fail === 0 ? 0 : 1)
