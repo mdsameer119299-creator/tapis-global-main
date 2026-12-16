@@ -219,7 +219,7 @@ export async function POST(req: Request) {
     if (parsed.formType === 'tara') {
       try {
         const fields = parsed.fields
-        const visitorResult = fields.analyticsConsent === 'granted' ? await upsertTaraVisitor(req, fields.current_page || fields.landing_page) : null
+        const visitorResult = fields.analyticsConsent === 'granted' ? await upsertTaraVisitor(req, fields.current_page || fields.landing_page, fields.analyticsSessionId) : null
         const visitor = visitorResult?.visitor
         const lead = await prisma.taraLead.create({
           data: {
