@@ -219,11 +219,11 @@ export async function POST(req: Request) {
     if (parsed.formType === 'tara') {
       try {
         const fields = parsed.fields
-        const visitorResult = await upsertTaraVisitor(req, fields.current_page || fields.landing_page)
-        const visitor = visitorResult.visitor
+        const visitorResult = fields.analyticsConsent === 'granted' ? await upsertTaraVisitor(req, fields.current_page || fields.landing_page) : null
+        const visitor = visitorResult?.visitor
         const lead = await prisma.taraLead.create({
           data: {
-            visitorId: visitor.id,
+            visitorId: visitor?.id,
             name: fields.name || fields.fullName || 'New buyer',
             email: fields.email.toLowerCase(),
             mobile: fields.mobile,
@@ -245,7 +245,7 @@ export async function POST(req: Request) {
             attribution: { landing_page: fields.landing_page || null, current_page: fields.current_page || null, referrer: fields.referrer || null, utm_source: fields.utm_source || null, utm_medium: fields.utm_medium || null, utm_campaign: fields.utm_campaign || null, utm_content: fields.utm_content || null, utm_term: fields.utm_term || null },
           },
         })
-        await prisma.taraEvent.create({ data: { visitorId: visitor.id, type: 'lead_submitted', category: fields.product || undefined, metadata: { leadId: lead.id, leadTemperature: fields.leadTemperature || 'nurture' } } })
+        if (visitor) await prisma.taraEvent.create({ data: { visitorId: visitor.id, type: 'lead_submitted', category: fields.product || undefined, metadata: { leadId: lead.id, leadTemperature: fields.leadTemperature || 'nurture' } } })
         taraLeadSaved = true
       } catch (error) {
         console.error('[tara-lead] database save failed', error instanceof Error ? error.message : 'unknown')
