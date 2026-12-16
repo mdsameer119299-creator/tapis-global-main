@@ -29,6 +29,10 @@ ok('OEM and private-label enquiries get a supported qualification question', rou
 ok('importer and wholesale enquiries are recognized', route.includes('importers, distributors, wholesalers, dealers and furniture retailers') && route.includes('which country or market'))
 ok('hospitality enquiries ask about the project area', route.includes('guest rooms, corridors, a lobby'))
 ok('design and institutional buyers are recognized', route.includes('architects, interior designers, builders, developers and institutional buyers'))
+ok('short hotel-area replies are interpreted in conversation context', route.includes('function shortFollowUpFallback') && route.includes('Got it — ${latest}. What approximate carpet or rug size and quantity'))
+ok('importer product replies continue with destination and quantity', route.includes('Which country is the destination market, and what approximate quantity'))
+ok('OEM design replies continue with product category', route.includes('Which product category would you like us to develop or manufacture under your brand'))
+ok('short contextual follow-ups run before generic retrieval fallback', /verifiedFallback\(signals\.latestNormalized\)[\s\S]*shortFollowUpFallback\(signals\)[\s\S]*verifiedRetrievalFallback/.test(route))
 
 ok('paid Anthropic calls are disabled unless explicitly opted in', /TARA_ENABLE_PAID_AI === 'true'/.test(provider))
 ok('an API key alone does not enable paid provider calls', provider.includes("process.env.TARA_ENABLE_PAID_AI === 'true' && Boolean(process.env.ANTHROPIC_API_KEY)"))
