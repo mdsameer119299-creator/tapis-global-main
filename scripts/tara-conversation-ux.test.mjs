@@ -32,3 +32,7 @@ function HANDOFF_OK(source) {
 
 console.log(`\n${pass} passed, ${fail} failed`)
 process.exit(fail === 0 ? 0 : 1)
+
+ok('TARA lead form captures optional project qualification details', ['company', 'product', 'dimensions', 'quantity', 'destination', 'timeline', 'sampleRequirement'].every((field) => client.includes(`placeholder="${field === 'company' ? 'Company / business name' : field === 'product' ? 'Product / carpet or rug type' : field === 'dimensions' ? 'Approx. size / dimensions' : field === 'quantity' ? 'Estimated quantity' : field === 'destination' ? 'Destination country (if different)' : field === 'timeline' ? 'Required timeline' : 'Sample requirement (if any)'}"`)))
+ok('TARA sends project details to the enquiry inbox', ['company', 'product', 'dimensions', 'quantity', 'destination', 'timeline', 'sampleRequirement'].every((field) => client.includes(`${field}: f.${field}`)))
+ok('server-side lead scoring uses project details', ['dimensions: fields.dimensions', 'quantity: fields.quantity', 'requiredTimeline: fields.timeline', 'destination: fields.destination || fields.country'].every((field) => updatedScore.includes(field)))
