@@ -87,7 +87,6 @@ export function scoreLeadFromFields(formType: string, fields: Record<string, str
     businessEmail: fields.email,
     company: fields.company,
     buyerType: fields.buyerType,
-    company: fields.company,
     productInterests: [...listFrom('Categories'), ...(fields.product ? [fields.product] : [])],
     materialInterests: listFrom('Materials'),
     constructionInterests: listFrom('Constructions'),
@@ -97,8 +96,8 @@ export function scoreLeadFromFields(formType: string, fields: Record<string, str
     destination: fields.destination || fields.country,
     designAvailable: Boolean(fields.designAvailable),
     catalogueRequested: fields.catalogueRequested === 'yes' || formType === 'catalogue',
-    sampleRequested: /sample/.test(lower),
-    quotationRequested: /quotation|quote/.test(lower),
+    sampleRequested: fields.sampleRequested === 'yes' || /sample/.test(lower),
+    quotationRequested: fields.quotationRequested === 'yes' || /quotation|quote/.test(lower),
     handoffRequested: formType === 'tara',
     sourcePath: fields.landing_page,
   })
