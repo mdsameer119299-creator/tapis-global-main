@@ -46,24 +46,26 @@ function verifiedFallback(message: string): string | null {
   const text = message.trim().toLowerCase()
 
   // Sample requests are captured without promising availability or charges.
-  if (/\b(need (?:a )?sample|request (?:a )?sample|sample request|sample before (?:placing )?(?:an )?order|sample for approval|send (?:me )?(?:a )?sample|want (?:a )?sample|sample availability|sample charges|can i get (?:a )?sample|do you provide samples?)\b/.test(text)) {
+  if (/\b(need (?:a )?sample|request (?:a )?sample|sample request|sample before (?:placing )?(?:an )?order|sample for approval|send (?:me )?(?:a )?sample|want (?:a )?sample|sample availability|sample charges|can (?:i|we) get (?:a )?sample|do you (?:provide|offer) samples?)\b/.test(text)) {
     return `Yes, you can request a sample. The sample format, availability, charges and timing depend on the product, material, design and specifications, so our team will confirm them for your project. Use Talk to an Expert or the enquiry form to send us your requirement, and we will pass it to the TAPIS GLOBAL team. ${commercialNextQuestion(text)}`
   }
 
   // Commercial details are never guessed. Keep the conversation moving by
   // explaining what determines a quote and asking for the next useful detail.
-  if (/\b(price|prices|pricing|cost|rate|quotation|quote|moq|minimum order quantity|payment terms|bulk order)\b/.test(text)) {
+  if (/\b(price|prices|pricing|cost|rate|quotation|quote|moq|minimum order quantity|minimum order|payment terms|bulk order)\b/.test(text)) {
     return `MOQ and pricing are not fixed for every rug or carpet. They depend on the design, material and fibre grade, construction, quality, size, density, colour details, customisation and total quantity. Our team reviews the specification and confirms the applicable MOQ and quotation. Use Talk to an Expert or the enquiry form to share your requirement. ${commercialNextQuestion(text)}`
   }
 
   // Answer specific product-category questions from the verified catalogue registry.
   const genericCategoryTerms = new Set(['rug', 'rugs', 'carpet', 'carpets', 'wool', 'cotton', 'viscose', 'leather', 'sisal', 'jute', 'hotel', 'hospitality', 'commercial', 'premium', 'residential', 'natural fibre', 'natural fiber'])
-  const requestedCategory = TARA_CATEGORIES.find((category) =>
+  const requestedCategories = TARA_CATEGORIES.filter((category) =>
     [category.name, category.slug.replace(/-/g, ' '), ...(category.tags || []).filter((tag) => !genericCategoryTerms.has(tag.toLowerCase()))]
       .some((term) => term.length > 2 && text.includes(term.toLowerCase())),
   )
-  if (requestedCategory && /\b(do you make|do you manufacture|can you make|can you manufacture|do you have|available|tell me about|what is|what are)\b/.test(text)) {
-    return `Yes, ${requestedCategory.name} are included in the TAPIS GLOBAL product range. ${requestedCategory.blurb} We manufacture to buyer specifications. Exact material options, construction, MOQ, sample arrangements, pricing and production schedule are confirmed by the team against your design and quantity. Would you like to share your requirement through Talk to an Expert or the enquiry form?`
+  if (requestedCategories.length && /\b(do you make|do you manufacture|can you make|can you manufacture|do you have|available|tell me about|what is|what are)\b/.test(text)) {
+    const names = requestedCategories.map((category) => category.name).join(', ')
+    const descriptions = requestedCategories.map((category) => category.blurb).join(' ')
+    return `Yes, ${names} are included in the TAPIS GLOBAL product range. ${descriptions} We manufacture to buyer specifications. Exact material options, construction, MOQ, sample arrangements, pricing and production schedule are confirmed by the team against your design and quantity. Would you like to share your requirement through Talk to an Expert or the enquiry form?`
   }
 
   // Give buyers a useful catalogue-level answer even when no AI provider is configured.
@@ -102,7 +104,7 @@ function verifiedFallback(message: string): string | null {
     return 'TAPIS GLOBAL INTERNATIONAL PVT LTD primarily manufactures carpets and rugs to order and does not operate as a retail or ready-stock store. We can manufacture according to your required design, size, colours, material, construction and quantity. What type of carpet or rug, approximate size and quantity do you need?'
   }
 
-  if (/\b(how (?:many|much) (?:days|weeks)|how long|lead time|production time|dispatch time|delivery time|when (?:will|can).*(?:ready|dispatch))\b/.test(text)) {
+  if (/\b(how (?:many|much) (?:days|weeks)|how long|lead time|production time|production period|manufacturing time|manufacturing period|turnaround time|dispatch time|dispatch period|delivery time|when (?:will|can).*(?:ready|dispatch))\b/.test(text)) {
     return 'Typical production and dispatch is approximately 3–4 weeks. The actual schedule depends on the design, material, construction, quality, sizes, quantity, sampling and order specifications. The TAPIS GLOBAL team confirms the timeline after reviewing your brief. If you share the product, dimensions and quantity, I can help prepare your enquiry.'
   }
 
