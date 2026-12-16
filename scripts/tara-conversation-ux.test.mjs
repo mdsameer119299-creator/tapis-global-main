@@ -39,6 +39,7 @@ ok('TARA pre-fills project fields in the human handoff form', ['ctx.capturedProj
 ok('captured details are retained from buyer messages before opening the lead form', client.includes('extractProjectDetails(historyBase)') && client.includes('extractProjectDetails(msgs)'))
 ok('handoff preserves details captured from the latest message', client.includes('capturedProject.product || c.capturedProject?.product'))
 ok('TARA recognises buyer types from conversation text', client.includes('buyerTypes') && client.includes('capturedProject.buyerType'))
+ok('latest buyer message can correct an earlier detected buyer segment', client.includes('latestBuyerText') && client.includes('pattern.test(latestBuyerText)'))
 ok('buyer type is editable in the lead form and sent to sales', client.includes('Buyer / business type') && client.includes('buyerType: f.buyerType'))
 ok('TARA tracks a conversation start once per chat session', client.includes('conversationStarted.current') && client.includes('EVENTS.taraConversationStarted'))
 ok('buyer type detection is sent as non-PII analytics metadata', client.includes('EVENTS.taraBuyerTypeDetected') && analytics.includes('tara_buyer_type_detected'))
