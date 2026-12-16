@@ -4,6 +4,7 @@ import { resolve } from 'path'
 const root = process.cwd()
 const client = readFileSync(resolve(root, 'components/tara/Tara.tsx'), 'utf8')
 const route = readFileSync(resolve(root, 'app/api/tara/route.ts'), 'utf8')
+const leadScoring = readFileSync(resolve(root, 'lib/lead-scoring.ts'), 'utf8')
 let pass = 0, fail = 0
 const ok = (name, condition) => { if (condition) { pass++; console.log(`  ok  ${name}`) } else { fail++; console.log(`  FAIL ${name}`) } }
 
@@ -30,9 +31,9 @@ function HANDOFF_OK(source) {
   return Boolean(match && /keep helping|continue chatting/i.test(match[1]))
 }
 
+ok('TARA lead form offers optional project qualification fields', ['Company / business name', 'Product / carpet or rug type', 'Approx. size / dimensions', 'Estimated quantity', 'Destination country (if different)', 'Required timeline', 'Sample requirement (if any)'].every((field) => client.includes(field)))
+ok('TARA includes project details in enquiry submission', ['company: f.company', 'product: f.product', 'dimensions: f.dimensions', 'quantity: f.quantity', 'destination: f.destination', 'timeline: f.timeline', 'sampleRequirement: f.sampleRequirement'].every((field) => client.includes(field)))
+ok('server-side lead scoring uses dimensions, quantity, timeline and destination', ['dimensions: fields.dimensions', 'quantity: fields.quantity', 'requiredTimeline: fields.timeline', 'destination: fields.destination || fields.country'].every((field) => leadScoring.includes(field)))
+
 console.log(`\n${pass} passed, ${fail} failed`)
 process.exit(fail === 0 ? 0 : 1)
-
-ok('TARA lead form captures optional project qualification details', ['company', 'product', 'dimensions', 'quantity', 'destination', 'timeline', 'sampleRequirement'].every((field) => client.includes(`placeholder="${field === 'company' ? 'Company / business name' : field === 'product' ? 'Product / carpet or rug type' : field === 'dimensions' ? 'Approx. size / dimensions' : field === 'quantity' ? 'Estimated quantity' : field === 'destination' ? 'Destination country (if different)' : field === 'timeline' ? 'Required timeline' : 'Sample requirement (if any)'}"`)))
-ok('TARA sends project details to the enquiry inbox', ['company', 'product', 'dimensions', 'quantity', 'destination', 'timeline', 'sampleRequirement'].every((field) => client.includes(`${field}: f.${field}`)))
-ok('server-side lead scoring uses project details', ['dimensions: fields.dimensions', 'quantity: fields.quantity', 'requiredTimeline: fields.timeline', 'destination: fields.destination || fields.country'].every((field) => updatedScore.includes(field)))
