@@ -12,7 +12,7 @@ The buyer's latest question and up to eight recent chat turns are included with 
 
 ## What is recorded
 
-- A first-party anonymous visitor session when TARA is opened.
+- A first-party anonymous visitor session when TARA is opened, but only after the visitor grants the site's existing analytics consent.
 - Widget opens/closes, first conversation start, message count, detected buyer type, product category and destination, lead-form offers and successful lead handoffs.
 - Coarse device category and approximate country/region/city when hosting headers provide them.
 - Submitted lead details, intent, score/temperature, attribution and consented recent chat context.
