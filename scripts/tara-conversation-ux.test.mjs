@@ -76,5 +76,10 @@ ok('dashboard includes buyer type, product interest, locations and recent enquir
 ok('TARA lead schema stores visitor events and consented leads separately', ['model TaraVisitor', 'model TaraEvent', 'model TaraLead'].every((model) => schema.includes(model)))
 ok('TARA migration creates the three isolated tables with row-level security', ['tara_visitors', 'tara_events', 'tara_leads', 'ENABLE ROW LEVEL SECURITY'].every((term) => migration.includes(term)))
 
+ok('TARA event endpoint caps anonymous activity payloads', tracking.includes('Buffer.byteLength(raw) > 4096'))
+ok('visitor attribution failures do not block saving a sales lead', enquiry.includes('optional visitor attribution failed') && enquiry.includes('prisma.taraLead.create'))
+ok('optional analytics event failure cannot undo a saved lead', enquiry.indexOf('taraLeadSaved = true') < enquiry.indexOf('prisma.taraEvent.create') && enquiry.includes('activity event save failed'))
+ok('one consented session id links activity events and the submitted lead', client.includes('getTaraActivitySessionId()') && enquiry.includes('fields.analyticsSessionId'))
+
 console.log(`\n${pass} passed, ${fail} failed`)
 process.exit(fail === 0 ? 0 : 1)
