@@ -258,7 +258,7 @@ export async function POST(req: Request) {
       return NextResponse.json({ ok: true, emailSuppressed: true, leadSaved: taraLeadSaved })
     }
 
-    let delivery
+    let delivery: Awaited<ReturnType<typeof sendEnquiryEmail>>
     try {
       delivery = await sendEnquiryEmail(parsed)
     } catch (error) {
