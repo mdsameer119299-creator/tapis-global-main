@@ -8,7 +8,7 @@ Open `/admin/crafttrack/tara` from the existing CraftTrack admin session. The da
 
 For MOQ, pricing, sample and production-timeline questions, TARA provides its general verified guidance and then offers an optional short sales form. The form requires name, business email, country, phone/WhatsApp and consent. City/region and project specifications are optional. Details already detected in the conversation are prefilled where available.
 
-The buyer's latest question and up to eight recent chat turns are included with the enquiry after the buyer consents. The enquiry is stored in PostgreSQL first; the existing sales email notification is then attempted. A temporary SMTP failure does not delete a saved lead.
+The buyer's latest question and up to eight recent chat messages are included with the enquiry after the buyer consents. The enquiry is stored in PostgreSQL first; the existing sales email notification is then attempted. A temporary SMTP failure does not delete a saved lead.
 
 ## What is recorded
 
