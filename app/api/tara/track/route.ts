@@ -22,13 +22,13 @@ function safeMetadata(input: unknown): Record<string, string | number | boolean>
   for (const [key, value] of Object.entries(input as Record<string, unknown>)) {
     if (!['reason', 'buyer_type', 'category', 'destination', 'source'].includes(key)) continue
     if (typeof value !== 'string' || value.length > 100) continue
-    const digits = value.replace(/\\D/g, '').length
-    if (/^[^\\s@]+@[^\\s@]+\\.[^\\s@]+$/.test(value) || digits >= 8) continue
-    out[key] = value.replace(/[\\x00-\\x1f]/g, '')
+    const digits = [...value].filter((character) => character >= '0' && character <= '9').length
+    const emailLike = value.includes('@') && (value.split('@')[1] || '').includes('.')
+    if (emailLike || digits >= 8) continue
+    out[key] = value.split('').filter((character) => character.charCodeAt(0) >= 32 && character.charCodeAt(0) !== 127).join('')
   }
   return out
 }
-
 export async function POST(request: Request) {
   try {
     const body = await request.json().catch(() => null) as { type?: string; pagePath?: string; metadata?: unknown } | null
