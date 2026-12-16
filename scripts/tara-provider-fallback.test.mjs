@@ -2,6 +2,7 @@ import { readFileSync } from 'fs'
 import { resolve } from 'path'
 
 const route = readFileSync(resolve(process.cwd(), 'app/api/tara/route.ts'), 'utf8')
+const provider = readFileSync(resolve(process.cwd(), 'lib/tara/provider.ts'), 'utf8')
 let pass = 0, fail = 0
 const ok = (name, condition) => { if (condition) { pass++; console.log(`  ok  ${name}`) } else { fail++; console.log(`  FAIL ${name}`) } }
 
@@ -24,6 +25,9 @@ ok('commercial pricing and MOQ questions receive a safe next step', route.includ
 ok('product-range questions use the verified category registry', /TARA_CATEGORIES\.map/.test(route) && /product range/.test(route))
 ok('material questions use the verified material registry', /TARA_MATERIALS\.map/.test(route) && /available materials/.test(route))
 ok('material recommendations ask about the buyer use-case', route.includes('right material depends on the space') && route.includes('Where will you use the rug'))
+
+ok('paid Anthropic calls are disabled unless explicitly opted in', /TARA_ENABLE_PAID_AI === 'true'/.test(provider))
+ok('an API key alone does not enable paid provider calls', provider.includes("process.env.TARA_ENABLE_PAID_AI === 'true' && Boolean(process.env.ANTHROPIC_API_KEY)"))
 
 console.log(`\n${pass} passed, ${fail} failed`)
 process.exit(fail === 0 ? 0 : 1)
