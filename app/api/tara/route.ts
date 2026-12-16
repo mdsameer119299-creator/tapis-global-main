@@ -63,7 +63,7 @@ function verifiedFallback(message: string): string | null {
       .some((term) => term.length > 2 && text.includes(term.toLowerCase())),
   )
   if (requestedCategory && /\b(do you make|do you manufacture|can you make|can you manufacture|do you have|available|tell me about|what is|what are)\b/.test(text)) {
-    return \`Yes, \${requestedCategory.name} are included in the TAPIS GLOBAL product range. \${requestedCategory.blurb} We manufacture to buyer specifications. Exact material options, construction, MOQ, sample arrangements, pricing and production schedule are confirmed by the team against your design and quantity. Would you like to share your requirement through Talk to an Expert or the enquiry form?\`
+    return `Yes, ${requestedCategory.name} are included in the TAPIS GLOBAL product range. ${requestedCategory.blurb} We manufacture to buyer specifications. Exact material options, construction, MOQ, sample arrangements, pricing and production schedule are confirmed by the team against your design and quantity. Would you like to share your requirement through Talk to an Expert or the enquiry form?`
   }
 
   // Give buyers a useful catalogue-level answer even when no AI provider is configured.
