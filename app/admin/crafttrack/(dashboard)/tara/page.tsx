@@ -49,8 +49,8 @@ export default async function TaraLeadIntelligencePage() {
       </div>
 
       <section className="grid gap-4 sm:grid-cols-2 xl:grid-cols-3">
-        <Metric label="Unique TARA visitors" value={visitorCount} note="Anonymous first-party sessions" />
-        <Metric label="Conversations started" value={conversationCount} note="Visitors who sent a first message" />
+        <Metric label="Consented visitor sessions" value={visitorCount} note="Not a unique-person count; excludes analytics opt-outs" />
+        <Metric label="Conversations started" value={conversationCount} note="First messages from consented sessions" />
         <Metric label="Captured sales leads" value={leadCount} note="Enquiries saved to the database" />
         <Metric label="Hot leads" value={hotLeadCount} note="Server-scored high-intent enquiries" />
         <Metric label="Pricing / MOQ requests" value={quotationRequestCount} note="Buyers asking for commercial details" />
@@ -82,7 +82,7 @@ export default async function TaraLeadIntelligencePage() {
           <div className="mt-3 grid grid-cols-2 gap-3 sm:grid-cols-3">
             {eventCounts.map(([name, count]) => <div key={name} className="rounded bg-ivory p-3"><p className="text-lg font-semibold text-ink">{count}</p><p className="mt-1 break-words text-xs text-ink-m">{name.replaceAll('_', ' ')}</p></div>)}
           </div>
-          <p className="mt-4 text-xs text-ink-m">Activity events are counts, not a transcript of what visitors typed.</p>
+          <p className="mt-4 text-xs text-ink-m">Activity totals include only visitors who accepted analytics consent; counts are not unique people and do not include a transcript of anonymous chats.</p>
         </div>
         <div className="rounded-lg border border-ivory-k bg-white p-5">
           <h2 className="font-display text-lg text-ink">Recent visitors</h2>
