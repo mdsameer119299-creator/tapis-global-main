@@ -74,8 +74,8 @@ export default function Tara() {
     setInput(''); setLeadMode(null); setBusy(true)
     const userMsg = mk('user', q), historyBase = [...msgs, userMsg]
     const normalized = q.toLowerCase()
-    const quotationSignal = /\\b(quote|quotation|quotations)\\b/.test(normalized)
-    const sampleSignal = /\\b(samples?)\\b/.test(normalized)
+    const quotationSignal = /\b(quote|quotation|quotations)\b/.test(normalized)
+    const sampleSignal = /\b(samples?)\b/.test(normalized)
     const designSignal = /\b(my design|our design|own design|design file|artwork ready|design is ready|have the design)\b/.test(normalized)
     if (quotationSignal || sampleSignal || designSignal) setCtx((current) => ({ ...current, quotationRequested: current.quotationRequested || quotationSignal, sampleRequested: current.sampleRequested || sampleSignal, designAvailable: current.designAvailable || designSignal }))
     setMsgs((m) => [...m.map((x) => x.cards ? { ...x, cards: null } : x), userMsg]); trackEvent(EVENTS.taraMessageSent)
