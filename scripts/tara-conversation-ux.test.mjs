@@ -21,6 +21,7 @@ ok('restart invalidates in-flight requests', /function restart\(\)[\s\S]*?reques
 ok('send is locked while busy', client.includes('if (!q || busy) return'))
 ok('stale async replies are ignored', client.includes('currentRequest !== requestId.current'))
 ok('API handoff message explicitly allows continued chat', HANDOFF_OK(route))
+ok('TARA explains sales follow-up by email or WhatsApp', route.includes('follow up by email or WhatsApp') && route.includes('contact details you provide'))
 ok('API fallback does not force lead capture', /SAFE_FALLBACK = '[^']*ask your question again/.test(route))
 ok('initial experience is chat-first', client.includes("const initialMessages = () => [mk('tara', GREETING)]"))
 ok('smart quick actions are present and persistent', client.includes('tara-quick-actions') && client.includes('Rug Size Guide') && client.includes('Track My Order'))
