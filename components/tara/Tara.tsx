@@ -45,7 +45,7 @@ type CapturedProjectDetails = { product: string; dimensions: string; quantity: s
 function extractProjectDetails(messages: Msg[]): CapturedProjectDetails {
   const buyerText = messages.filter((message) => message.role === 'user').map((message) => message.text).join(' | ')
   const text = buyerText.toLowerCase()
-  const productMatch = buyerText.match(/\b(jute rugs?|wool rugs?|cotton rugs?|viscose rugs?|leather rugs?|sisal rugs?|dhurries?|kilims?|hand[ -]?tufted carpets?|hand[ -]?knotted rugs?|coir mats?|rugs?|carpets?)\b/i)
+  const productMatch = buyerText.match(/\b(hand[ -]?tufted (?:rugs?|carpets?)|hand[ -]?knotted (?:rugs?|carpets?)|wall[ -]to[ -]wall carpets?|flatweave rugs?|jute(?: and| &)? sisal rugs?|jute rugs?|sisal rugs?|leather rugs?|shaggy rugs?|area rugs?|wool rugs?|cotton rugs?|viscose rugs?|dhurries?|durries?|kilims?|coir mats?|rugs?|carpets?)\b/i)
   const dimensionMatch = buyerText.match(/\b\d+(?:\.\d+)?\s*(?:ft|feet|foot|in|inch|inches|cm|mm|m|metres?|meters?|')\s*(?:x|×|by)\s*\d+(?:\.\d+)?\s*(?:ft|feet|foot|in|inch|inches|cm|mm|m|metres?|meters?|')?\b|\b\d+(?:\.\d+)?\s*(?:x|×|by)\s*\d+(?:\.\d+)?\s*(?:ft|feet|foot|in|inch|inches|cm|mm|m|metres?|meters?)\b|\b\d+(?:\.\d+)?\s*(?:ft|feet|foot|in|inch|inches|cm|mm|m|metres?|meters?)\b/i)
   const quantityMatch = buyerText.match(/\b(?:around|about|approx(?:imately)?|roughly)?\s*\d[\d,]*(?:\.\d+)?\s*(?:pcs?|pieces?|units?|sets?|rolls?|rugs?|carpets?|mats?|dhurries|kilims)\b/i) || buyerText.match(/\b(?:quantity|qty)\s*[:=-]?\s*\d[\d,]*/i)
   const destinations: Array<[RegExp, string]> = [
@@ -63,8 +63,8 @@ function extractProjectDetails(messages: Msg[]): CapturedProjectDetails {
     [/\b(distributor|distribution company)\b/i, 'Distributor'],
     [/\b(carpet dealer|rug dealer|dealer)\b/i, 'Carpet dealer'],
     [/\b(retailer|retail store|shop owner)\b/i, 'Furniture retailer'],
-    [/\b(hotel|resort|hospitality|hotel procurement)\b/i, 'Hotel / resort'],
     [/\b(architect|interior designer|interior design firm)\b/i, 'Architect / interior designer'],
+    [/\b(hotel|resort|hospitality|hotel procurement)\b/i, 'Hotel / resort'],
     [/\b(builder|developer|real estate)\b/i, 'Builder / developer'],
     [/\b(oem|private label|own brand)\b/i, 'OEM / private label buyer'],
     [/\b(institution|institutional|government procurement)\b/i, 'Institutional buyer'],
@@ -112,7 +112,9 @@ export default function Tara() {
     const designSignal = /\b(my design|our design|own design|design file|artwork ready|design is ready|have the design)\b/.test(normalized)
     const capturedProject = extractProjectDetails(historyBase)
     if (!conversationStarted.current) { conversationStarted.current = true; trackEvent(EVENTS.taraConversationStarted, { source: typeof window !== 'undefined' ? window.location.pathname : undefined }) }
-    if (capturedProject.buyerType) trackEvent(EVENTS.taraBuyerTypeDetected, { buyer_type: capturedProject.buyerType })
+    if (capturedProject.buyerType && capturedProject.buyerType !== ctx.capturedProject?.buyerType) trackEvent(EVENTS.taraBuyerTypeDetected, { buyer_type: capturedProject.buyerType })
+    if (capturedProject.product && capturedProject.product !== ctx.capturedProject?.product) trackEvent(EVENTS.taraProductInterest, { category: capturedProject.product })
+    if (capturedProject.destination && capturedProject.destination !== ctx.capturedProject?.destination) trackEvent(EVENTS.taraDestinationDetected, { destination: capturedProject.destination })
     setCtx((current) => ({ ...current, capturedProject: { product: capturedProject.product || current.capturedProject?.product || '', dimensions: capturedProject.dimensions || current.capturedProject?.dimensions || '', quantity: capturedProject.quantity || current.capturedProject?.quantity || '', destination: capturedProject.destination || current.capturedProject?.destination || '', buyerType: capturedProject.buyerType || current.capturedProject?.buyerType || '' }, quotationRequested: current.quotationRequested || quotationSignal, sampleRequested: current.sampleRequested || sampleSignal, designAvailable: current.designAvailable || designSignal }))
     setMsgs((m) => [...m.map((x) => x.cards ? { ...x, cards: null } : x), userMsg]); trackEvent(EVENTS.taraMessageSent)
     const currentRequest = ++requestId.current
