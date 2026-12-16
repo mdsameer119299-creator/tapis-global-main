@@ -5,6 +5,7 @@ const root = process.cwd()
 const client = readFileSync(resolve(root, 'components/tara/Tara.tsx'), 'utf8')
 const route = readFileSync(resolve(root, 'app/api/tara/route.ts'), 'utf8')
 const leadScoring = readFileSync(resolve(root, 'lib/lead-scoring.ts'), 'utf8')
+const analytics = readFileSync(resolve(root, 'lib/analytics.ts'), 'utf8')
 let pass = 0, fail = 0
 const ok = (name, condition) => { if (condition) { pass++; console.log(`  ok  ${name}`) } else { fail++; console.log(`  FAIL ${name}`) } }
 
