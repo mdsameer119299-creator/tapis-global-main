@@ -46,7 +46,7 @@ function verifiedFallback(message: string): string | null {
   const text = message.trim().toLowerCase()
 
   // Sample requests are captured without promising availability or charges.
-  if (/\b(need (?:a )?sample|request (?:a )?sample|sample request|sample before (?:placing )?(?:an )?order|sample for approval|send (?:me )?(?:a )?sample|want (?:a )?sample|sample availability|sample charges|can (?:i|we) get (?:a )?sample|do you (?:provide|offer) samples?)\b/.test(text)) {
+  if (/\b(need (?:a )?sample|request (?:a )?sample|sample request|sample before (?:placing )?(?:an )?order|sample for approval|send (?:me )?(?:a )?sample|want (?:a )?sample|sample availability|sample charges|are samples available|is (?:a )?sample available|can (?:i|we) get (?:a )?sample|do you (?:provide|offer) samples?)\b/.test(text)) {
     return `Yes, you can request a sample. The sample format, availability, charges and timing depend on the product, material, design and specifications, so our team will confirm them for your project. Use Talk to an Expert or the enquiry form to send us your requirement, and we will pass it to the TAPIS GLOBAL team. ${commercialNextQuestion(text)}`
   }
 
@@ -62,7 +62,7 @@ function verifiedFallback(message: string): string | null {
     [category.name, category.slug.replace(/-/g, ' '), ...(category.tags || []).filter((tag) => !genericCategoryTerms.has(tag.toLowerCase()))]
       .some((term) => term.length > 2 && text.includes(term.toLowerCase())),
   )
-  if (requestedCategories.length && /\b(do you make|do you manufacture|can you make|can you manufacture|do you have|available|tell me about|what is|what are)\b/.test(text)) {
+  if (requestedCategories.length && /\b(do you make|do you manufacture|can you make|can you manufacture|do you have|do you offer|do you supply|can you supply|are you making|available|tell me about|what is|what are)\b/.test(text)) {
     const names = requestedCategories.map((category) => category.name).join(', ')
     const descriptions = requestedCategories.map((category) => category.blurb).join(' ')
     return `Yes, ${names} are included in the TAPIS GLOBAL product range. ${descriptions} We manufacture to buyer specifications. Exact material options, construction, MOQ, sample arrangements, pricing and production schedule are confirmed by the team against your design and quantity. Would you like to share your requirement through Talk to an Expert or the enquiry form?`
