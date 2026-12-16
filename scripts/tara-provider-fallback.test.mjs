@@ -25,6 +25,10 @@ ok('commercial pricing and MOQ questions receive a safe next step', route.includ
 ok('product-range questions use the verified category registry', /TARA_CATEGORIES\.map/.test(route) && /product range/.test(route))
 ok('material questions use the verified material registry', /TARA_MATERIALS\.map/.test(route) && /available materials/.test(route))
 ok('material recommendations ask about the buyer use-case', route.includes('right material depends on the space') && route.includes('Where will you use the rug'))
+ok('OEM and private-label enquiries get a supported qualification question', route.includes('supports OEM and private-label') && route.includes('existing design to be produced under your brand'))
+ok('importer and wholesale enquiries are recognized', route.includes('importers, distributors, wholesalers, dealers and furniture retailers') && route.includes('which country or market'))
+ok('hospitality enquiries ask about the project area', route.includes('guest rooms, corridors, a lobby'))
+ok('design and institutional buyers are recognized', route.includes('architects, interior designers, builders, developers and institutional buyers'))
 
 ok('paid Anthropic calls are disabled unless explicitly opted in', /TARA_ENABLE_PAID_AI === 'true'/.test(provider))
 ok('an API key alone does not enable paid provider calls', provider.includes("process.env.TARA_ENABLE_PAID_AI === 'true' && Boolean(process.env.ANTHROPIC_API_KEY)"))
