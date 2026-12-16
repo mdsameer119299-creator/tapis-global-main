@@ -94,10 +94,10 @@ export function scoreLeadFromFields(formType: string, fields: Record<string, str
     quantity: fields.quantity,
     requiredTimeline: fields.timeline,
     destination: fields.destination || fields.country,
-    designAvailable: Boolean(fields.designAvailable),
+    designAvailable: fields.designAvailable === 'yes' || fields.designAvailable === 'true',
     catalogueRequested: fields.catalogueRequested === 'yes' || formType === 'catalogue',
-    sampleRequested: fields.sampleRequested === 'yes' || /sample/.test(lower),
-    quotationRequested: fields.quotationRequested === 'yes' || /quotation|quote/.test(lower),
+    sampleRequested: fields.sampleRequested === 'yes' || /sample requested:\\s*yes\\b/i.test(summary) || Boolean(fields.sampleRequirement && !/^(no|none|not required|n\\/a)$/i.test(fields.sampleRequirement.trim())),
+    quotationRequested: fields.quotationRequested === 'yes' || /quotation requested:\\s*yes\\b/i.test(summary),
     handoffRequested: formType === 'tara',
     sourcePath: fields.landing_page,
   })
