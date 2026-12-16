@@ -59,3 +59,29 @@ This relies on the existing GA4 integration and does not require a new paid serv
 1. **GA4 DebugView**: set the ID, open the site with the GA Debug extension (or `?debug_mode=1`), confirm `page_view` on navigation and lead events fire with **no PII** in parameters.
 2. **Clarity dashboard**: confirm sessions record and that lead-form/chat content is masked.
 3. Attribution: navigate with `?utm_source=test&gclid=abc`, submit a catalogue/TARA lead, confirm the sales email/lead carries `utm_source`/`gclid`/`landing_page` (server-side only).
+
+
+## TARA Lead Intelligence dashboard
+
+The protected TARA dashboard is available at `/admin/crafttrack/tara` using the existing CraftTrack admin login.
+
+TARA records a first-party anonymous session when a visitor opens the assistant. It records widget opens/closes, conversation starts, message counts, detected buyer type/product/destination categories, lead-form offers and successful lead handoffs. Coarse country/region/city values are captured only when the hosting platform supplies location headers. Location is approximate and may be blank.
+
+Privacy boundaries:
+- Visitor activity records do not store IP addresses or raw anonymous chat transcripts.
+- The buyer's name, email, phone/WhatsApp, location and recent chat context are stored as a sales lead only after the buyer checks the consent box and submits the form.
+- The sales lead includes the latest question and up to eight recent chat turns so the team can understand the request without asking the buyer to repeat it.
+- TARA event metadata is restricted to short, non-PII categories. Do not add message text, email addresses, phone numbers or uploaded content to analytics events.
+- Email-open tracking is not part of TARA Lead Intelligence. Opens are unreliable; use the dashboard's lead handoffs and existing tracked CraftTrack notifications where applicable.
+
+### Database migration
+
+TARA Lead Intelligence adds three tables: `tara_visitors`, `tara_events` and `tara_leads`. The migration is additive and does not alter CraftTrack order or sample tables.
+
+Before enabling the dashboard in a deployment, apply the committed Prisma migration to the same PostgreSQL database configured by `DATABASE_URL`:
+
+```bash
+npm run db:migrate:deploy
+```
+
+Then deploy the application normally. Do not run this against a different database or a staging database unless that is the intended target. No new paid AI provider or analytics subscription is required.
