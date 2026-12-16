@@ -1,6 +1,6 @@
 import { NextResponse } from 'next/server'
 import { taraProviderAvailable, taraComplete } from '@/lib/tara/provider'
-import { TARA_SYSTEM_PROMPT, retrieveContext, needsHandoff, TARA_GREETING } from '@/lib/tara/knowledge'
+import { TARA_SYSTEM_PROMPT, retrieveContext, needsHandoff, TARA_GREETING, TARA_CATEGORIES, TARA_MATERIALS } from '@/lib/tara/knowledge'
 import { buildConversationSignals, buildConversationGuidance } from '@/lib/tara/conversation-intelligence'
 import { buildRecommendation } from '@/lib/tara/recommend'
 import { buildComparison } from '@/lib/tara/compare'
@@ -29,6 +29,27 @@ function isGreeting(message: string): boolean {
 
 function verifiedFallback(message: string): string | null {
   const text = message.trim().toLowerCase()
+
+  // Commercial details are never guessed. Keep the conversation moving by
+  // explaining what determines a quote and asking for the next useful detail.
+  if (/\b(price|prices|pricing|cost|rate|quotation|quote|moq|minimum order quantity|payment terms|bulk order)\b/.test(text)) {
+    return 'Pricing, MOQ and payment terms depend on the product, material, construction, dimensions and order quantity. The TAPIS GLOBAL team confirms the project-specific details. To help prepare your enquiry, what product are you sourcing and approximately how many pieces do you need?'
+  }
+
+  // Give buyers a useful catalogue-level answer even when no AI provider is configured.
+  if (/\b(what products|which products|product range|product categories|what (?:do|does) (?:you|tapis global) manufacture|types of (?:carpets|rugs)|what kinds of (?:carpets|rugs))\b/.test(text)) {
+    const products = TARA_CATEGORIES.map((category) => category.name).join(', ')
+    return `TAPIS GLOBAL works across these carpet and rug categories: ${products}. We manufacture to buyer specifications rather than operating as a ready-stock shop. Which category or project are you sourcing for?`
+  }
+
+  if (/\b(what materials|which materials|available materials|materials do you use|what fibres|which fibres)\b/.test(text)) {
+    const materials = TARA_MATERIALS.map((material) => material.name).join(', ')
+    return `Our material options include ${materials}. The best choice depends on the look, feel, application, construction and care requirements. Where will the rug or carpet be used?`
+  }
+
+  if (/\b(which material is best|best material|recommend a material|material for my (?:home|room|hotel|office))\b/.test(text)) {
+    return 'The right material depends on the space and the look you want. Wool is often considered for a soft, versatile rug; jute for a natural textured look; and viscose or bamboo silk for a decorative sheen. Where will you use the rug — a living room, bedroom, hotel or another space?'
+  }
 
   if (/\b(ready\s*stock|in stock|available stock|stock available|ready-made|readymade)\b/.test(text)) {
     return 'TAPIS GLOBAL INTERNATIONAL PVT LTD primarily manufactures carpets and rugs to order and does not operate as a retail or ready-stock store. We can manufacture according to your required design, size, colours, material, construction and quantity. What type of carpet or rug, approximate size and quantity do you need?'
