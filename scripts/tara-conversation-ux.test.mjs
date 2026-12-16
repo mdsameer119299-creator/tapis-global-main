@@ -47,6 +47,7 @@ ok('product capture recognises shaggy, flatweave and wall-to-wall terms', ['shag
 
 ok('quotation, sample and design intent are retained in TARA context', ['quotationRequested', 'sampleRequested', 'designAvailable'].every((signal) => client.includes(signal)))
 ok('quotation, sample and design intent are sent to sales with the enquiry', ['quotationRequested: ctx.quotationRequested', 'sampleRequested: (ctx.sampleRequested', 'designAvailable: ctx.designAvailable', 'Quotation requested:', 'Sample requested:', 'Design available:'].every((signal) => client.includes(signal)))
+ok('server-side lead scoring recognises the auto-detected architect and OEM buyer labels', leadScoring.includes('architect / interior designer') && leadScoring.includes('oem / private label buyer'))
 ok('server-side lead scoring trusts explicit intent flags from validated enquiry fields', leadScoring.includes("fields.sampleRequested === 'yes'") && leadScoring.includes("fields.quotationRequested === 'yes'"))
 ok('server-side scoring does not treat a No intent flag as true', leadScoring.includes("fields.designAvailable === 'yes' || fields.designAvailable === 'true'") && leadScoring.includes("/sample requested:\\s*yes\\b/i.test(summary)"))
 ok('server-side lead scoring uses dimensions, quantity, timeline and destination', ['dimensions: fields.dimensions', 'quantity: fields.quantity', 'requiredTimeline: fields.timeline', 'destination: fields.destination || fields.country'].every((field) => leadScoring.includes(field)))
