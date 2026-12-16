@@ -21,8 +21,10 @@ function safeMetadata(input: unknown): Record<string, string | number | boolean>
   const out: Record<string, string | number | boolean> = {}
   for (const [key, value] of Object.entries(input as Record<string, unknown>)) {
     if (!['reason', 'buyer_type', 'category', 'destination', 'source'].includes(key)) continue
-    if (typeof value === 'string' && value.length <= 100 && !/[^\\s@]+@[^\\s@]+\\.[^\\s@]+/.test(value) && !/(?:\\+?\\d[\\s-]?){7,}/.test(value)) out[key] = value
-    else if (typeof value === 'number' && Number.isFinite(value)) out[key] = value
+    if (typeof value !== 'string' || value.length > 100) continue
+    const digits = value.replace(/\\D/g, '').length
+    if (/^[^\\s@]+@[^\\s@]+\\.[^\\s@]+$/.test(value) || digits >= 8) continue
+    out[key] = value.replace(/[\\x00-\\x1f]/g, '')
   }
   return out
 }
