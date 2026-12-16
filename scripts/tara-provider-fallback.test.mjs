@@ -21,6 +21,7 @@ ok('healthy provider path still retrieves verified context', /retrieveContext\(s
 ok('healthy provider path still calls AI completion', /await taraComplete\(system, turns/.test(route))
 ok('explicit handoff decision occurs before provider availability check', route.indexOf("decision === 'handoff'") < route.indexOf('!taraProviderAvailable()'))
 
+ok('explicit sample requests receive a qualified sample-enquiry response', route.includes('We can pass a sample enquiry to the TAPIS GLOBAL team') && route.includes('Sample options, charges and timing depend'))
 ok('commercial pricing and MOQ questions receive a safe next step', route.includes('Pricing, MOQ and payment terms depend on the product') && route.includes('price|prices|pricing|cost|rate|quotation|quote|moq'))
 ok('product-range questions use the verified category registry', /TARA_CATEGORIES\.map/.test(route) && /product range/.test(route))
 ok('material questions use the verified material registry', /TARA_MATERIALS\.map/.test(route) && /available materials/.test(route))
