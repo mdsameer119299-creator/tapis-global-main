@@ -30,6 +30,11 @@ function isGreeting(message: string): boolean {
 function verifiedFallback(message: string): string | null {
   const text = message.trim().toLowerCase()
 
+  // Sample requests are captured without promising availability or charges.
+  if (/\\b(need (?:a )?sample|request (?:a )?sample|sample request|sample before (?:placing )?(?:an )?order|sample for approval|send (?:me )?(?:a )?sample|want (?:a )?sample)\\b/.test(text)) {
+    return 'We can pass a sample enquiry to the TAPIS GLOBAL team. Sample options, charges and timing depend on the product and specifications. Which carpet or rug category are you interested in, and what destination country should we note?'
+  }
+
   // Commercial details are never guessed. Keep the conversation moving by
   // explaining what determines a quote and asking for the next useful detail.
   if (/\b(price|prices|pricing|cost|rate|quotation|quote|moq|minimum order quantity|payment terms|bulk order)\b/.test(text)) {
