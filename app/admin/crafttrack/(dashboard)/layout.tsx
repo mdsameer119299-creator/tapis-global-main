@@ -36,6 +36,9 @@ export default async function CraftTrackAdminLayout({ children }: { children: Re
             <Link href="/admin/crafttrack/customers" className="text-ink-s hover:text-ink inline-flex min-h-[44px] items-center">
               Customers
             </Link>
+            <Link href="/admin/crafttrack/tara" className="text-ink-s hover:text-ink inline-flex min-h-[44px] items-center">
+              TARA Leads
+            </Link>
             {isSamplesEnabled() && (
               <Link href="/admin/crafttrack/samples" className="text-ink-s hover:text-ink inline-flex min-h-[44px] items-center">
                 Samples

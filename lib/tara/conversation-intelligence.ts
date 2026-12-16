@@ -47,7 +47,7 @@ export interface ConversationSignals {
 }
 
 export function buildConversationSignals(turns: TaraTurn[]): ConversationSignals {
-  const userTurns = turns.filter((turn) => turn.role === 'user').slice(-4)
+  const userTurns = turns.filter((turn) => turn.role === 'user').slice(-8)
   const latestTurn = userTurns[userTurns.length - 1]
   const latestNormalized = normalizeText(latestTurn?.content || '')
   const recentUserContext = userTurns.map((turn) => normalizeText(turn.content)).filter(Boolean).join(' | ')

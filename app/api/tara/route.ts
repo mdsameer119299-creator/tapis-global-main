@@ -1,6 +1,6 @@
 import { NextResponse } from 'next/server'
 import { taraProviderAvailable, taraComplete } from '@/lib/tara/provider'
-import { TARA_SYSTEM_PROMPT, retrieveContext, needsHandoff, TARA_GREETING } from '@/lib/tara/knowledge'
+import { TARA_SYSTEM_PROMPT, retrieveContext, needsHandoff, TARA_GREETING, TARA_CATEGORIES, TARA_MATERIALS } from '@/lib/tara/knowledge'
 import { buildConversationSignals, buildConversationGuidance } from '@/lib/tara/conversation-intelligence'
 import { buildRecommendation } from '@/lib/tara/recommend'
 import { buildComparison } from '@/lib/tara/compare'
@@ -13,7 +13,7 @@ import {
 
 export const runtime = 'nodejs'
 
-const HANDOFF_MSG = 'I can keep helping you here. For project-specific prices, MOQ, payment terms, samples, quotations or confirmed capabilities, the TAPIS GLOBAL team must confirm the details. If you want, use Talk to the team to share your requirement; otherwise, continue chatting with me.'
+const HANDOFF_MSG = 'I can keep helping you here. For project-specific prices, MOQ, payment terms, samples, quotations or confirmed capabilities, the TAPIS GLOBAL team must confirm the details. Use Talk to the team to send your requirement to our sales team; they can follow up by email or WhatsApp using the contact details you provide. You can also continue chatting with me.'
 const QUOTA_MSG = 'We have covered a lot here. You can continue browsing categories and materials, or use Talk to the team if you want the TAPIS GLOBAL team to review your project details.'
 // Exact wording is intentional: never invent an answer when nothing verified
 // matched — say so plainly and offer the human handoff, then keep the door
@@ -22,20 +22,100 @@ const SAFE_FALLBACK = 'I could not verify that information from our knowledge ba
 // Single source of truth for TARA's greeting (see lib/tara/knowledge/personality.ts) — reused as-is here.
 const GREETING_REPLY = TARA_GREETING
 
+
+function leadCaptureReason(message: string): string | null {
+  const text = message.toLowerCase()
+  if (/\b(moq|minimum order|minimum order quantity)\b/.test(text)) return 'MOQ'
+  if (/\b(price|pricing|cost|rate|quotation|quote|how much)\b/.test(text)) return 'pricing and quotation'
+  if (/\b(sample|samples)\b/.test(text)) return 'samples'
+  if (/\b(production time|production period|manufacturing time|manufacturing period|lead time|turnaround time|dispatch time|dispatch period|delivery time|how long)\b/.test(text)) return 'production timeline'
+  return null
+}
+
 function isGreeting(message: string): boolean {
   const normalized = message.trim().toLowerCase().replace(/[.!?]+$/g, '').trim()
   return /^(hi|hii+|hey|hello|hello there|good morning|good afternoon|good evening|namaste|salaam|salam|assalamu alaikum|howdy)$/.test(normalized)
 }
 
+function commercialNextQuestion(context: string): string {
+  const text = context.toLowerCase().replace(/[’']/g, "'")
+  const hasProduct = /\b(jute|wool|cotton|viscose|leather|sisal|dhurrie|dhurries|kilim|kilims|hand[\s-]?tufted|hand[\s-]?knotted|coir|rug|rugs|carpet|carpets)\b/.test(text)
+  // Recognize common buyer formats, including units on both dimensions.
+  const hasDimensions = /\b\d+(?:\.\d+)?\s*(?:ft|feet|foot|in|inch|inches|cm|mm|m|metres?|meters?|')\s*(?:x|×|by)\s*\d+(?:\.\d+)?\s*(?:ft|feet|foot|in|inch|inches|cm|mm|m|metres?|meters?|')?\b|\b\d+(?:\.\d+)?\s*(?:x|×|by)\s*\d+(?:\.\d+)?\s*(?:ft|feet|foot|in|inch|inches|cm|mm|m|metres?|meters?)\b|\b\d+(?:\.\d+)?\s*(?:ft|feet|foot|in|inch|inches|cm|mm|m|metres?|meters?)\b/i.test(text)
+  // Approximate counts and product-specific units such as "500 rugs" count too.
+  const hasQuantity = /\b(?:around|about|approx(?:imately)?|roughly)?\s*\d[\d,]*(?:\.\d+)?\s*(?:pcs?|pieces?|units?|sets?|rolls?|rugs?|carpets?|mats?|dhurries|kilims|sqm|sq\s*m|square\s*met(?:er|re)s?)\b|\b(quantity|qty)\s*[:=-]?\s*\d/.test(text)
+  const hasDestination = /\b(destination|ship to|shipping to|deliver to|delivery to|market is|country is|for the .* market)\b/.test(text) || /\b(india|usa|united states|uk|united kingdom|britain|canada|australia|uae|united arab emirates|dubai|abu dhabi|germany|france|netherlands|holland|italy|spain|saudi arabia|qatar|kuwait|singapore|japan|new zealand|south africa|switzerland|ireland|belgium|sweden|norway|denmark)\b/.test(text)
+  if (!hasProduct) return 'Which carpet or rug category are you interested in?'
+  if (!hasDimensions) return 'What approximate size or dimensions do you need?'
+  if (!hasQuantity) return 'Approximately how many pieces do you need?'
+  if (!hasDestination) return 'Which country will the order be delivered to?'
+  return 'I have the key details to start your enquiry. Would you like me to pass this request to the TAPIS GLOBAL team?'
+}
+
 function verifiedFallback(message: string): string | null {
   const text = message.trim().toLowerCase()
+
+  // Sample requests are captured without promising availability or charges.
+  if (/\b(need (?:a )?sample|request (?:a )?sample|sample request|sample before (?:placing )?(?:an )?order|sample for approval|send (?:me )?(?:a )?sample|want (?:a )?sample|sample availability|sample charges|are samples available|is (?:a )?sample available|can (?:i|we) get (?:a )?sample|do you (?:provide|offer|have) samples?|i need (?:a )?samples?|can (?:i|we) request (?:a )?sample)\b/.test(text)) {
+    return `Yes, you can request a sample. The sample format, availability, charges and timing depend on the product, material, design and specifications, so our team will confirm them for your project. Use Talk to an Expert or the enquiry form to send us your requirement. It will reach the TAPIS GLOBAL sales team, who can follow up by email or WhatsApp using the contact details you provide. ${commercialNextQuestion(text)}`
+  }
+
+  // Commercial details are never guessed. Keep the conversation moving by
+  // explaining what determines a quote and asking for the next useful detail.
+  if (/\b(price|prices|pricing|cost|rate|quotation|quote|moq|minimum order quantity|minimum order|payment terms|bulk order)\b/.test(text)) {
+    return `MOQ and pricing are not fixed for every rug or carpet. They depend on the design, material and fibre grade, construction, quality, size, density, colour details, customisation and total quantity. Our team reviews the specification and confirms the applicable MOQ and quotation. Use Talk to an Expert or the enquiry form to share your requirement with our sales team. They can follow up by email or WhatsApp using the contact details you provide. ${commercialNextQuestion(text)}`
+  }
+
+  // Answer specific product-category questions from the verified catalogue registry.
+  const genericCategoryTerms = new Set(['rug', 'rugs', 'carpet', 'carpets', 'wool', 'cotton', 'viscose', 'leather', 'sisal', 'jute', 'hotel', 'hospitality', 'commercial', 'premium', 'residential', 'natural fibre', 'natural fiber'])
+  const requestedCategories = TARA_CATEGORIES.filter((category) =>
+    [category.name, category.slug.replace(/-/g, ' '), ...(category.tags || []).filter((tag) => !genericCategoryTerms.has(tag.toLowerCase()))]
+      .some((term) => term.length > 2 && text.includes(term.toLowerCase())),
+  )
+  if (requestedCategories.length && /\b(do you make|do you manufacture|can you make|can you manufacture|do you have|do you offer|do you supply|can you supply|are you making|available|tell me about|what is|what are)\b/.test(text)) {
+    const names = requestedCategories.map((category) => category.name).join(', ')
+    const descriptions = requestedCategories.map((category) => category.blurb).join(' ')
+    return `Yes, ${names} are included in the TAPIS GLOBAL product range. ${descriptions} We manufacture to buyer specifications. Exact material options, construction, MOQ, sample arrangements, pricing and production schedule are confirmed by the team against your design and quantity. Would you like to share your requirement through Talk to an Expert or the enquiry form?`
+  }
+
+  // Give buyers a useful catalogue-level answer even when no AI provider is configured.
+  if (/\b(what products|which products|product range|product categories|what (?:do|does) (?:you|tapis global) manufacture|types of (?:carpets|rugs)|what kinds of (?:carpets|rugs))\b/.test(text)) {
+    const products = TARA_CATEGORIES.map((category) => category.name).join(', ')
+    return `TAPIS GLOBAL works across these carpet and rug categories: ${products}. We manufacture to buyer specifications rather than operating as a ready-stock shop. Which category or project are you sourcing for?`
+  }
+
+  if (/\b(what materials|which materials|available materials|materials do you use|what fibres|which fibres)\b/.test(text)) {
+    const materials = TARA_MATERIALS.map((material) => material.name).join(', ')
+    return `Our material options include ${materials}. The best choice depends on the look, feel, application, construction and care requirements. Where will the rug or carpet be used?`
+  }
+
+  if (/\b(which material is best|best material|recommend a material|material for my (?:home|room|hotel|office))\b/.test(text)) {
+    return 'The right material depends on the space and the look you want. Wool is often considered for a soft, versatile rug; jute for a natural textured look; and viscose or bamboo silk for a decorative sheen. Where will you use the rug — a living room, bedroom, hotel or another space?'
+  }
+
+  // Buyer-segment answers use the company's verified buyer list and ask for one
+  // practical project detail, without promising unverified capabilities.
+  if (/\b(architect|interior designer|hotel|resort|hospitality|importer|importing|distributor|wholesaler|dealer|retailer|builder|developer|oem|private label|institutional|procurement)\b/.test(text)) {
+    if (/\b(oem|private label)\b/.test(text)) {
+      return 'Yes. TAPIS GLOBAL supports OEM and private-label carpet and rug manufacturing to a buyer’s brief. The team confirms the exact product and production requirements project by project. Are you looking for an existing design to be produced under your brand, or a new custom design?'
+    }
+    if (/\b(importer|importing|distributor|wholesaler|dealer|retailer)\b/.test(text)) {
+      return 'TAPIS GLOBAL works with importers, distributors, wholesalers, dealers and furniture retailers. We manufacture carpets and rugs to buyer specifications rather than supplying from a retail ready-stock range. Which product category are you sourcing, and for which country or market?'
+    }
+    if (/\b(hotel|resort|hospitality|procurement)\b/.test(text)) {
+      return 'TAPIS GLOBAL works with hotels, resorts and hospitality procurement teams on carpet and rug requirements. The suitable construction and specifications depend on the area and expected foot traffic. Is this for guest rooms, corridors, a lobby or another area?'
+    }
+    if (/\b(architect|interior designer|builder|developer|institutional)\b/.test(text)) {
+      return 'TAPIS GLOBAL works with architects, interior designers, builders, developers and institutional buyers on specified carpet and rug projects. We can discuss design, dimensions, material, construction and quantities against your brief. What type of space or project are you specifying for?'
+    }
+  }
 
   if (/\b(ready\s*stock|in stock|available stock|stock available|ready-made|readymade)\b/.test(text)) {
     return 'TAPIS GLOBAL INTERNATIONAL PVT LTD primarily manufactures carpets and rugs to order and does not operate as a retail or ready-stock store. We can manufacture according to your required design, size, colours, material, construction and quantity. What type of carpet or rug, approximate size and quantity do you need?'
   }
 
-  if (/\b(how (?:many|much) (?:days|weeks)|how long|lead time|production time|dispatch time|delivery time|when (?:will|can).*(?:ready|dispatch))\b/.test(text)) {
-    return 'Typical production and dispatch is approximately 3–4 weeks, subject to the design, construction, material, sizes, quantity and other order specifications. If you share the product type, approximate sizes and quantity, I can help you clarify the requirement before the TAPIS GLOBAL team confirms the project-specific timeline.'
+  if (/\b(how (?:many|much) (?:days|weeks)|how long|lead time|production time|production period|manufacturing time|manufacturing period|turnaround time|dispatch time|dispatch period|delivery time|when (?:will|can).*(?:ready|dispatch))\b/.test(text)) {
+    return 'Typical production and dispatch is approximately 3–4 weeks. The actual schedule depends on the design, material, construction, quality, sizes, quantity, sampling and order specifications. The TAPIS GLOBAL team confirms the timeline after reviewing your brief. If you share the product, dimensions and quantity, I can help prepare your enquiry.'
   }
 
   if (/\b(kilim|kilims|dhurrie|dhurries|durry|durries)\b/.test(text)) {
@@ -53,6 +133,43 @@ function verifiedFallback(message: string): string | null {
   return null
 }
 
+// Resolve common one- or two-word buyer answers against the recent conversation.
+// This keeps guided mode conversational instead of returning an unrelated retrieval snippet.
+function shortFollowUpFallback(signals: ReturnType<typeof buildConversationSignals>): string | null {
+  if (!signals.isShortFollowUp) return null
+  const context = signals.recentUserContext
+  const latest = signals.latestNormalized
+
+  // Quote/sample qualification is deliberately progressive: inspect buyer
+  // messages only (not TARA's own questions) and ask for one missing detail.
+  if (/\b(quote|quotation|price|pricing|cost|sample|samples)\b/.test(context)) {
+    return commercialNextQuestion(context)
+  }
+
+  if (/\b(hotel|hospitality|resort|guest room|lobby|corridor)\b/.test(context) &&
+      /\b(guest rooms?|corridors?|lobby|reception|restaurant|banquet|hallways?)\b/.test(latest)) {
+    return `Got it — ${latest}. What approximate carpet or rug size and quantity do you need for this area?`
+  }
+
+  if (/\b(importer|importing|distributor|wholesaler|dealer|retailer)\b/.test(context)) {
+    if (/\b(jute|wool|cotton|viscose|leather|sisal|dhurrie|dhurries|kilim|kilims|hand tufted|hand knotted|coir|rug|rugs|carpet|carpets)\b/.test(latest)) {
+      return `Understood — ${latest}. Which country is the destination market, and what approximate quantity are you considering?`
+    }
+    return `Thanks, noted: ${latest}. Which carpet or rug category are you sourcing, and what approximate quantity do you need?`
+  }
+
+  if (/\b(oem|private label)\b/.test(context) && /\b(existing design|new custom design|new design|custom design)\b/.test(latest)) {
+    return `Understood — ${latest}. Which product category would you like us to develop or manufacture under your brand?`
+  }
+
+  if (/\b(architect|interior designer|builder|developer|institutional)\b/.test(context) &&
+      /\b(hotel|resort|office|residential|apartment|villa|lobby|guest room|corridor|living room|bedroom)\b/.test(latest)) {
+    return `Got it — ${latest}. Do you have approximate dimensions and quantity for the carpet or rug requirement?`
+  }
+
+  return null
+}
+
 function verifiedRetrievalFallback(query: string): string | null {
   const context = retrieveContext(query).split('\n').map((line) => line.trim()).filter(Boolean)
   if (context.length === 0) return null
@@ -61,7 +178,7 @@ function verifiedRetrievalFallback(query: string): string | null {
 }
 
 function withSession(res: NextResponse, sid: string, aiTurns: number): NextResponse {
-  const common = { httpOnly: true, sameSite: 'lax' as const, secure: true, path: '/api/tara', maxAge: 60 * 60 * 6 }
+  const common = { httpOnly: true, sameSite: 'lax' as const, secure: process.env.NODE_ENV === 'production', path: '/', maxAge: 60 * 60 * 24 * 30 }
   res.cookies.set('tara_sid', sid, common)
   res.cookies.set('tara_ai', signCounter(sid, aiTurns), common)
   return res
@@ -105,19 +222,19 @@ export async function POST(req: Request) {
 
   const decision = decide(needsHandoff(lastUser), aiTurns)
   if (decision === 'handoff') {
-    return withSession(NextResponse.json({ available: true, reply: HANDOFF_MSG, handoffSuggested: true }), sid, aiTurns)
+    return withSession(NextResponse.json({ available: true, reply: HANDOFF_MSG, handoffSuggested: true, leadCaptureSuggested: true, leadCaptureReason: leadCaptureReason(lastUser) || 'project enquiry' }), sid, aiTurns)
   }
   if (decision === 'quota') {
-    return withSession(NextResponse.json({ available: true, reply: QUOTA_MSG, handoffSuggested: true }), sid, aiTurns)
+    return withSession(NextResponse.json({ available: true, reply: QUOTA_MSG, handoffSuggested: true, leadCaptureSuggested: true, leadCaptureReason: leadCaptureReason(lastUser) || 'project enquiry' }), sid, aiTurns)
   }
 
   const signals = buildConversationSignals(turns)
   // A product comparison, when detected, is answered directly (works even with
   // no AI key). Otherwise fall back to verified answers / retrieval.
   const comparison = buildComparison(signals)
-  const fallbackReply = comparison || verifiedFallback(signals.latestNormalized) || verifiedRetrievalFallback(signals.retrievalQuery)
+  const fallbackReply = comparison || verifiedFallback(signals.latestNormalized) || shortFollowUpFallback(signals) || verifiedRetrievalFallback(signals.retrievalQuery)
   if (!taraProviderAvailable()) {
-    return withSession(NextResponse.json({ available: true, reply: fallbackReply || SAFE_FALLBACK, handoffSuggested: false, degraded: true }), sid, aiTurns)
+    return withSession(NextResponse.json({ available: true, reply: fallbackReply || SAFE_FALLBACK, handoffSuggested: false, degraded: true, leadCaptureSuggested: Boolean(leadCaptureReason(lastUser)), leadCaptureReason: leadCaptureReason(lastUser) }), sid, aiTurns)
   }
 
   // Retrieval prioritizes verified product knowledge (module corpus) BEFORE
@@ -135,9 +252,9 @@ export async function POST(req: Request) {
   try {
     const reply = await taraComplete(system, turns, TARA_LIMITS.timeoutMs())
     aiTurns += 1
-    return withSession(NextResponse.json({ available: true, reply, handoffSuggested: false }), sid, aiTurns)
+    return withSession(NextResponse.json({ available: true, reply, handoffSuggested: false, leadCaptureSuggested: Boolean(leadCaptureReason(lastUser)), leadCaptureReason: leadCaptureReason(lastUser) }), sid, aiTurns)
   } catch (error) {
     console.error('[tara] provider completion failed', error instanceof Error ? error.message : 'unknown provider error')
-    return withSession(NextResponse.json({ available: true, reply: fallbackReply || SAFE_FALLBACK, handoffSuggested: false, degraded: true }), sid, aiTurns)
+    return withSession(NextResponse.json({ available: true, reply: fallbackReply || SAFE_FALLBACK, handoffSuggested: false, degraded: true, leadCaptureSuggested: Boolean(leadCaptureReason(lastUser)), leadCaptureReason: leadCaptureReason(lastUser) }), sid, aiTurns)
   }
 }

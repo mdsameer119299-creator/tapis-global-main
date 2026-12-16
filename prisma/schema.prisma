@@ -839,3 +839,86 @@ model EmailOpenDelivery {
   @@index([status, availableAt])
   @@map("crafttrack_email_open_deliveries")
 }
+
+
+// ─────────────────────────────────────────────────────────────────────────────
+// TARA Lead Intelligence — separate from CraftTrack order/sample workflows.
+// Stores coarse visitor activity and consented buyer enquiries only.
+// Raw anonymous chat transcripts and IP addresses are never stored.
+// ─────────────────────────────────────────────────────────────────────────────
+
+enum TaraLeadStatus {
+  NEW
+  CONTACTED
+  QUALIFIED
+  WON
+  LOST
+}
+
+model TaraVisitor {
+  id          String   @id @default(cuid())
+  sessionId   String   @unique
+  country     String?
+  region      String?
+  city        String?
+  device      String?
+  landingPage String?
+  referrer    String?
+  firstSeenAt DateTime @default(now())
+  lastSeenAt  DateTime @default(now())
+  events      TaraEvent[]
+  leads       TaraLead[]
+
+  @@index([country, lastSeenAt])
+  @@index([lastSeenAt])
+  @@map("tara_visitors")
+}
+
+model TaraEvent {
+  id        String      @id @default(cuid())
+  visitorId String
+  visitor   TaraVisitor @relation(fields: [visitorId], references: [id], onDelete: Cascade)
+  type      String
+  pagePath  String?
+  category  String?
+  metadata  Json?
+  createdAt DateTime @default(now())
+
+  @@index([type, createdAt])
+  @@index([visitorId, createdAt])
+  @@map("tara_events")
+}
+
+model TaraLead {
+  id                  String         @id @default(cuid())
+  visitorId           String?
+  visitor             TaraVisitor?   @relation(fields: [visitorId], references: [id], onDelete: SetNull)
+  name                String
+  email               String
+  mobile              String
+  country             String
+  location            String?
+  buyerType           String?
+  company             String?
+  product             String?
+  dimensions          String?
+  quantity            String?
+  destination         String?
+  timeline            String?
+  sampleRequirement   String?
+  inquiryType         String?
+  question            String?
+  conversationSummary String?
+  leadScore           Int            @default(0)
+  leadTemperature     String?
+  status              TaraLeadStatus @default(NEW)
+  attribution         Json?
+  createdAt           DateTime       @default(now())
+  updatedAt           DateTime       @updatedAt
+
+  @@index([createdAt])
+  @@index([status, createdAt])
+  @@index([leadTemperature, createdAt])
+  @@index([country, createdAt])
+  @@map("tara_leads")
+}

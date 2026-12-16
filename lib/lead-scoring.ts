@@ -39,7 +39,7 @@ const FREE_EMAIL = /@(gmail|yahoo|hotmail|outlook|live|icloud|aol|proton(mail)?|
 const B2B_BUYERS = new Set([
   'architect', 'interior designer', 'hotel / resort', 'hospitality procurement', 'builder / developer',
   'importer', 'distributor', 'wholesaler', 'carpet dealer', 'furniture retailer', 'sourcing company',
-  'oem buyer', 'private label buyer', 'institutional buyer',
+  'oem buyer', 'private label buyer', 'oem / private label buyer', 'architect / interior designer', 'institutional buyer',
 ])
 const HIGH_INTENT_SOURCES = ['/solutions/', '/custom', '/products/', '/india/', '/countries/', '/catalogue', '/contact']
 
@@ -80,19 +80,24 @@ export function scoreLeadFromFields(formType: string, fields: Record<string, str
   const summary = fields.taraSummary || ''
   const lower = summary.toLowerCase()
   const listFrom = (label: string): string[] => {
-    const m = new RegExp(`${label}:\\s*([^|]+)`, 'i').exec(summary)
+    const m = new RegExp(`${label}:\s*([^|]+)`, 'i').exec(summary)
     return m ? m[1].split(',').map((s) => s.trim()).filter(Boolean) : []
   }
   return scoreLead({
     businessEmail: fields.email,
     company: fields.company,
     buyerType: fields.buyerType,
-    productInterests: listFrom('Categories'),
+    productInterests: [...listFrom('Categories'), ...(fields.product ? [fields.product] : [])],
     materialInterests: listFrom('Materials'),
     constructionInterests: listFrom('Constructions'),
+    dimensions: fields.dimensions,
+    quantity: fields.quantity,
+    requiredTimeline: fields.timeline,
+    destination: fields.destination || fields.country,
+    designAvailable: fields.designAvailable === 'yes' || fields.designAvailable === 'true',
     catalogueRequested: fields.catalogueRequested === 'yes' || formType === 'catalogue',
-    sampleRequested: /sample/.test(lower),
-    quotationRequested: /quotation|quote/.test(lower),
+    sampleRequested: fields.sampleRequested === 'yes' || /sample requested:\s*yes\b/i.test(summary) || Boolean(fields.sampleRequirement && !/^(no|none|not required|n\/a)$/i.test(fields.sampleRequirement.trim())),
+    quotationRequested: fields.quotationRequested === 'yes' || /quotation requested:\s*yes\b/i.test(summary),
     handoffRequested: formType === 'tara',
     sourcePath: fields.landing_page,
   })
