@@ -255,6 +255,6 @@ export async function POST(req: Request) {
     return withSession(NextResponse.json({ available: true, reply, handoffSuggested: false, leadCaptureSuggested: Boolean(leadCaptureReason(lastUser)), leadCaptureReason: leadCaptureReason(lastUser) }), sid, aiTurns)
   } catch (error) {
     console.error('[tara] provider completion failed', error instanceof Error ? error.message : 'unknown provider error')
-    return withSession(NextResponse.json({ available: true, reply: fallbackReply || SAFE_FALLBACK, handoffSuggested: false, degraded: true }), sid, aiTurns)
+    return withSession(NextResponse.json({ available: true, reply: fallbackReply || SAFE_FALLBACK, handoffSuggested: false, degraded: true, leadCaptureSuggested: Boolean(leadCaptureReason(lastUser)), leadCaptureReason: leadCaptureReason(lastUser) }), sid, aiTurns)
   }
 }
