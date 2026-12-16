@@ -43,7 +43,9 @@ const QUICK_ACTIONS: QuickAction[] = [
 type CapturedProjectDetails = { product: string; dimensions: string; quantity: string; destination: string; buyerType: string }
 
 function extractProjectDetails(messages: Msg[]): CapturedProjectDetails {
-  const buyerText = messages.filter((message) => message.role === 'user').map((message) => message.text).join(' | ')
+  const userMessages = messages.filter((message) => message.role === 'user').map((message) => message.text)
+  const buyerText = userMessages.join(' | ')
+  const latestBuyerText = userMessages[userMessages.length - 1] || ''
   const text = buyerText.toLowerCase()
   const productMatch = buyerText.match(/\b(hand[ -]?tufted (?:rugs?|carpets?)|hand[ -]?knotted (?:rugs?|carpets?)|wall[ -]to[ -]wall carpets?|flatweave rugs?|jute(?: and| &)? sisal rugs?|jute (?:rugs?|carpets?)|sisal rugs?|leather (?:rugs?|carpets?)|shaggy (?:rugs?|carpets?)|area rugs?|wool rugs?|cotton rugs?|viscose rugs?|dhurries?|dhurries|dhurry|durries?|durry|kilims?|coir mats?|rugs?|carpets?)\b/i)
   const dimensionMatch = buyerText.match(/\b\d+(?:\.\d+)?\s*(?:ft|feet|foot|in|inch|inches|cm|mm|m|metres?|meters?|')\s*(?:x|×|by)\s*\d+(?:\.\d+)?\s*(?:ft|feet|foot|in|inch|inches|cm|mm|m|metres?|meters?|')?\b|\b\d+(?:\.\d+)?\s*(?:x|×|by)\s*\d+(?:\.\d+)?\s*(?:ft|feet|foot|in|inch|inches|cm|mm|m|metres?|meters?)\b|\b\d+(?:\.\d+)?\s*(?:ft|feet|foot|in|inch|inches|cm|mm|m|metres?|meters?)\b/i)
@@ -70,7 +72,8 @@ function extractProjectDetails(messages: Msg[]): CapturedProjectDetails {
     [/\b(institution|institutional|government procurement)\b/i, 'Institutional buyer'],
     [/\b(sourcing company|buying house|sourcing agent)\b/i, 'Sourcing company'],
   ]
-  return { product: productMatch?.[0] || '', dimensions: dimensionMatch?.[0] || '', quantity: quantityMatch?.[0]?.trim() || '', destination: destinations.find(([pattern]) => pattern.test(text))?.[1] || '', buyerType: buyerTypes.find(([pattern]) => pattern.test(text))?.[1] || '' }
+  const buyerType = buyerTypes.find(([pattern]) => pattern.test(latestBuyerText))?.[1] || buyerTypes.find(([pattern]) => pattern.test(text))?.[1] || ''
+  return { product: productMatch?.[0] || '', dimensions: dimensionMatch?.[0] || '', quantity: quantityMatch?.[0]?.trim() || '', destination: destinations.find(([pattern]) => pattern.test(text))?.[1] || '', buyerType }
 }
 
 export default function Tara() {
