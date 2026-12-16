@@ -8,7 +8,9 @@ function countBy<T>(items: T[], getKey: (item: T) => string | null | undefined) 
     const key = getKey(item)
     if (key) counts.set(key, (counts.get(key) || 0) + 1)
   }
-  return [...counts.entries()].sort((a, b) => b[1] - a[1]).slice(0, 8)
+  const result: [string, number][] = []
+  counts.forEach((count, key) => result.push([key, count]))
+  return result.sort((a, b) => b[1] - a[1]).slice(0, 8)
 }
 
 function Metric({ label, value, note }: { label: string; value: number; note: string }) {
