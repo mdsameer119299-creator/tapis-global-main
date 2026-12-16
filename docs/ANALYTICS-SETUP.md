@@ -31,7 +31,21 @@ attributable; only the third-party analytics tags are consent-gated.
 
 ## Event taxonomy (`lib/analytics.ts`)
 Fire with `trackEvent(EVENTS.x, params)`. Canonical names:
-`catalogue_request_open/submit`, `catalogue_delivery_success/failure`, `quotation_start/submit`, `sample_request_start/submit`, `contact_form_start/submit`, `whatsapp_click`, `phone_click`, `email_click`, `product_cta_click`, `industry_cta_click`, `country_enquiry_click`, `india_enquiry_click`, `guide_to_commercial_click`, and TARA: `tara_open/close/message_sent/category_selected/material_selected/project_qualified/lead_capture_start/lead_capture_submit/handoff_requested/handoff_completed`.
+`catalogue_request_open/submit`, `catalogue_delivery_success/failure`, `quotation_start/submit`, `sample_request_start/submit`, `contact_form_start/submit`, `whatsapp_click`, `phone_click`, `email_click`, `product_cta_click`, `industry_cta_click`, `country_enquiry_click`, `india_enquiry_click`, `guide_to_commercial_click`, and TARA: `tara_open/close/message_sent/conversation_started/buyer_type_detected/product_interest/destination_detected/category_selected/material_selected/project_qualified/lead_capture_start/lead_capture_submit/handoff_requested/handoff_completed`.
+
+## TARA visitor and lead-intelligence reporting
+
+TARA emits privacy-safe events (only after the visitor grants analytics consent and GA4 is configured):
+- `tara_open`: the advisor widget was opened.
+- `tara_conversation_started`: the visitor sent the first message in that chat session (not just opened the widget).
+- `tara_message_sent`: message volume / engagement.
+- `tara_buyer_type_detected`: a buyer segment was recognised (e.g. importer, hotel, architect).
+- `tara_product_interest` and `tara_destination_detected`: product category and intended destination detected from the buyer's messages.
+- `tara_handoff_requested` / `tara_handoff_completed`: sales handoff funnel.
+
+**Where to review:** In GA4, use Reports → Engagement → Events for counts. In Explore, add Event name, Country, City, Landing page, Page path and Session source/medium to compare where conversations start and which products/buyer segments generate handoffs. GA4's geographic dimensions are approximate country/city reporting, not a visitor's exact address. Page views are already tracked by the App Router integration.
+
+This relies on the existing GA4 integration and does not require a new paid service. If analytics consent is declined, GA4 does not load and those analytics events are not sent. First-party enquiry attribution remains available to submitted leads.
 
 ## PII policy (enforced)
 - **Never** pass name/email/phone/WhatsApp/chat text/file contents to analytics. Only low-cardinality categorical params (`buyer_type`, `category`, `material`, `source`, `destination`, `lead_temperature`).
