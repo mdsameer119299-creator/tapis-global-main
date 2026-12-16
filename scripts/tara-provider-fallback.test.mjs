@@ -22,7 +22,7 @@ ok('healthy provider path still calls AI completion', /await taraComplete\(syste
 ok('explicit handoff decision occurs before provider availability check', route.indexOf("decision === 'handoff'") < route.indexOf('!taraProviderAvailable()'))
 
 ok('explicit sample requests receive a qualified sample-enquiry response', route.includes('We can pass a sample enquiry to the TAPIS GLOBAL team') && route.includes('Sample options, charges and timing depend'))
-ok('quotation and sample fallback starts by asking only for product category', route.includes('To start preparing a quotation enquiry, which carpet or rug category') && route.includes('Which carpet or rug category are you interested in?'))
+ok('quotation and sample fallback starts by asking only for product category', route.includes('commercialNextQuestion(text)') && route.includes("return 'Which carpet or rug category are you interested in?'"))
 ok('quotation and sample follow-ups ask one missing detail at a time', route.includes('Quote/sample qualification is deliberately progressive') && ['What approximate size or dimensions do you need?', 'Approximately how many pieces do you need?', 'Which country will the order be delivered to?'].every((question) => route.includes(question)))
 ok('quotation follow-up checks previously supplied product, size, quantity and destination', ['hasProduct', 'hasDimensions', 'hasQuantity', 'hasDestination'].every((signal) => route.includes(signal)))
 ok('commercial pricing and MOQ questions receive a safe next step', route.includes('Pricing, MOQ and payment terms depend on the product') && route.includes('price|prices|pricing|cost|rate|quotation|quote|moq'))
