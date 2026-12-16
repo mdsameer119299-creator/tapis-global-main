@@ -138,7 +138,7 @@ export default function Tara() {
     const sampleSignal = /\b(samples?)\b/.test(normalized)
     const designSignal = /\b(my design|our design|own design|design file|artwork ready|design is ready|have the design)\b/.test(normalized)
     const capturedProject = extractProjectDetails(historyBase)
-    if (!conversationStarted.current) { conversationStarted.current = true; trackEvent(EVENTS.taraConversationStarted, { source: typeof window !== 'undefined' ? window.location.pathname : undefined }); void trackTaraActivity('conversation_started') }
+    if (!conversationStarted.current) { conversationStarted.current = true; trackEvent(EVENTS.taraConversationStarted, { source: typeof window !== 'undefined' ? window.location.pathname : undefined }); await trackTaraActivity('conversation_started') }
     if (capturedProject.buyerType && capturedProject.buyerType !== ctx.capturedProject?.buyerType) { trackEvent(EVENTS.taraBuyerTypeDetected, { buyer_type: capturedProject.buyerType }); trackTaraActivity('buyer_type_detected', { buyer_type: capturedProject.buyerType }) }
     if (capturedProject.product && capturedProject.product !== ctx.capturedProject?.product) { trackEvent(EVENTS.taraProductInterest, { category: capturedProject.product }); trackTaraActivity('product_interest', { category: capturedProject.product }) }
     if (capturedProject.destination && capturedProject.destination !== ctx.capturedProject?.destination) { trackEvent(EVENTS.taraDestinationDetected, { destination: capturedProject.destination }); trackTaraActivity('destination_detected', { destination: capturedProject.destination }) }
