@@ -1,14 +1,15 @@
 /**
  * lib/tara/provider.ts — server-only AI provider abstraction for TARA.
  *
- * ONE configured provider (Anthropic) via env vars. The API key is read ONLY on
- * the server and NEVER shipped to the browser. When no key is configured the
- * provider reports unavailable and TARA falls back to its deterministic flow —
- * the build and feature keep working with no AI configured.
+ * Optional Anthropic provider. Paid API use is OFF by default: it requires
+ * both a server-side API key and an explicit TARA_ENABLE_PAID_AI=true opt-in.
+ * With the default configuration TARA uses its deterministic, knowledge-backed
+ * conversation flow and makes no AI-provider network calls.
  *
  * Env:
- *   ANTHROPIC_API_KEY   (secret, server-only)   — enables the AI layer
- *   TARA_MODEL          (optional)              — model id, defaults to Haiku
+ *   TARA_ENABLE_PAID_AI (optional)              — must be exactly "true" to opt in
+ *   ANTHROPIC_API_KEY    (secret, server-only)   — required only when opted in
+ *   TARA_MODEL           (optional)              — model id, defaults to Haiku
  */
 
 const API_URL = 'https://api.anthropic.com/v1/messages'
@@ -17,7 +18,7 @@ const DEFAULT_MODEL = 'claude-haiku-4-5-20251001'
 export interface TaraTurn { role: 'user' | 'assistant'; content: string }
 
 export function taraProviderAvailable(): boolean {
-  return Boolean(process.env.ANTHROPIC_API_KEY)
+  return process.env.TARA_ENABLE_PAID_AI === 'true' && Boolean(process.env.ANTHROPIC_API_KEY)
 }
 
 /**
