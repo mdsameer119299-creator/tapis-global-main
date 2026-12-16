@@ -35,7 +35,7 @@ Fire with `trackEvent(EVENTS.x, params)`. Canonical names:
 
 ## TARA visitor and lead-intelligence reporting
 
-TARA emits privacy-safe events (only after the visitor grants analytics consent and GA4 is configured):
+TARA's first-party dashboard events are recorded only after the visitor grants the existing analytics consent. GA4 receives its own events only when GA4 is configured and consent is granted:
 - `tara_open`: the advisor widget was opened.
 - `tara_conversation_started`: the visitor sent the first message in that chat session (not just opened the widget).
 - `tara_message_sent`: message volume / engagement.
