@@ -31,7 +31,11 @@ function safeMetadata(input: unknown): Record<string, string | number | boolean>
 }
 export async function POST(request: Request) {
   try {
-    const body = await request.json().catch(() => null) as { type?: string; pagePath?: string; metadata?: unknown; analyticsConsent?: string; sessionId?: string } | null
+    const declared = Number(request.headers.get('content-length') || 0)
+    if (declared > 4096) return NextResponse.json({ ok: false }, { status: 413 })
+    const raw = await request.text()
+    if (Buffer.byteLength(raw) > 4096) return NextResponse.json({ ok: false }, { status: 413 })
+    const body = JSON.parse(raw) as { type?: string; pagePath?: string; metadata?: unknown; analyticsConsent?: string; sessionId?: string }
     if (body?.analyticsConsent !== 'granted') return NextResponse.json({ ok: true, skipped: 'consent_not_granted' })
     if (!body?.type || !ALLOWED_EVENTS.has(body.type)) {
       return NextResponse.json({ ok: false, error: 'Invalid activity event.' }, { status: 400 })
