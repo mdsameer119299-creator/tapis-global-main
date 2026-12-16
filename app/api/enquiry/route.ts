@@ -18,6 +18,8 @@ import {
 import type { EnquiryFormType } from '@/lib/submit-enquiry'
 import { normalizeAttribution } from '@/lib/attribution-server'
 import { scoreLeadFromFields } from '@/lib/lead-scoring'
+import { prisma } from '@/lib/prisma'
+import { upsertTaraVisitor } from '@/lib/tara/visitor'
 
 export const runtime = 'nodejs'
 
@@ -63,6 +65,13 @@ function validateFieldsForType(formType: EnquiryFormType, fields: Record<string,
   const nameErr = validateFullName(name)
   if (nameErr) {
     return nameErr
+  }
+
+  if (formType === 'tara') {
+    if (!fields.email || !fields.mobile || !fields.country) return 'Please provide your email, phone/WhatsApp and country.'
+    if (fields.consent !== 'yes') return 'Please confirm that we may share your enquiry with our sales team.'
+    const emailError = validateContactChannel(fields.email, fields.mobile)
+    if (emailError.email || emailError.mobile) return emailError.email ?? emailError.mobile ?? 'Please check your contact details.'
   }
 
   if (formType === 'custom') {
@@ -205,16 +214,62 @@ export async function POST(req: Request) {
       parsed.fields.scoredBy = 'server'
     }
 
+    // Persist TARA leads independently from email notification delivery.
+    let taraLeadSaved = false
+    if (parsed.formType === 'tara') {
+      try {
+        const fields = parsed.fields
+        const visitorResult = await upsertTaraVisitor(req, fields.current_page || fields.landing_page)
+        const visitor = visitorResult.visitor
+        const lead = await prisma.taraLead.create({
+          data: {
+            visitorId: visitor.id,
+            name: fields.name || fields.fullName || 'New buyer',
+            email: fields.email.toLowerCase(),
+            mobile: fields.mobile,
+            country: fields.country,
+            location: fields.location || undefined,
+            buyerType: fields.buyerType || undefined,
+            company: fields.company || undefined,
+            product: fields.product || undefined,
+            dimensions: fields.dimensions || undefined,
+            quantity: fields.quantity || undefined,
+            destination: fields.destination || undefined,
+            timeline: fields.timeline || undefined,
+            sampleRequirement: fields.sampleRequirement || undefined,
+            inquiryType: fields.inquiryType || undefined,
+            question: fields.question?.slice(0, 1000) || undefined,
+            conversationSummary: fields.conversationSummary?.slice(0, 6000) || undefined,
+            leadScore: Number(fields.leadScore) || 0,
+            leadTemperature: fields.leadTemperature || undefined,
+            attribution: { landing_page: fields.landing_page || null, current_page: fields.current_page || null, referrer: fields.referrer || null, utm_source: fields.utm_source || null, utm_medium: fields.utm_medium || null, utm_campaign: fields.utm_campaign || null, utm_content: fields.utm_content || null, utm_term: fields.utm_term || null },
+          },
+        })
+        await prisma.taraEvent.create({ data: { visitorId: visitor.id, type: 'lead_submitted', category: fields.product || undefined, metadata: { leadId: lead.id, leadTemperature: fields.leadTemperature || 'nurture' } } })
+        taraLeadSaved = true
+      } catch (error) {
+        console.error('[tara-lead] database save failed', error instanceof Error ? error.message : 'unknown')
+        if (process.env.NODE_ENV === 'production') return NextResponse.json({ ok: false, error: 'We could not securely save your enquiry. Please try again or email our team.' }, { status: 503 })
+      }
+    }
     // Outside Production the form still validates and answers normally, but no email of any kind is sent.
     if (!enquiryEmailEnabled()) {
       console.info('[enquiry] accepted; email suppressed outside Production', { formType: parsed.formType })
-      return NextResponse.json({ ok: true, emailSuppressed: true })
+      return NextResponse.json({ ok: true, emailSuppressed: true, leadSaved: taraLeadSaved })
     }
 
-    const delivery = await sendEnquiryEmail(parsed)
+    let delivery
+    try {
+      delivery = await sendEnquiryEmail(parsed)
+    } catch (error) {
+      console.error('[enquiry] email notification failed', error instanceof Error ? error.message : 'unknown')
+      if (parsed.formType === 'tara' && taraLeadSaved) return NextResponse.json({ ok: true, leadSaved: true, notificationStatus: 'failed' })
+      throw error
+    }
 
     if (delivery.internal.status !== 'sent') {
       console.error('[enquiry] internal email failed', delivery.internal)
+      if (parsed.formType === 'tara' && taraLeadSaved) return NextResponse.json({ ok: true, leadSaved: true, notificationStatus: 'failed' })
       return NextResponse.json({ ok: false, error: ENQUIRY_SUBMIT_ERROR }, { status: 500 })
     }
 
@@ -227,6 +282,7 @@ export async function POST(req: Request) {
     return NextResponse.json({
       ok: true,
       emailDelivery: process.env.NODE_ENV === 'development' ? delivery : undefined,
+      leadSaved: taraLeadSaved,
     })
   } catch (err) {
     console.error('[enquiry]', err)
