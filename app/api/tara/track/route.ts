@@ -22,7 +22,7 @@ function safeMetadata(input: unknown): Record<string, string | number | boolean>
   for (const [key, value] of Object.entries(input as Record<string, unknown>)) {
     if (!['reason', 'buyer_type', 'category', 'destination', 'source'].includes(key)) continue
     if (typeof value !== 'string' || value.length > 100) continue
-    const digits = [...value].filter((character) => character >= '0' && character <= '9').length
+    const digits = value.split('').filter((character) => character >= '0' && character <= '9').length
     const emailLike = value.includes('@') && (value.split('@')[1] || '').includes('.')
     if (emailLike || digits >= 8) continue
     out[key] = value.split('').filter((character) => character.charCodeAt(0) >= 32 && character.charCodeAt(0) !== 127).join('')
