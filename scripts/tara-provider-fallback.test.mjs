@@ -21,7 +21,7 @@ ok('healthy provider path still retrieves verified context', /retrieveContext\(s
 ok('healthy provider path still calls AI completion', /await taraComplete\(system, turns/.test(route))
 ok('explicit handoff decision occurs before provider availability check', route.indexOf("decision === 'handoff'") < route.indexOf('!taraProviderAvailable()'))
 
-ok('sample questions receive a qualified response and clear sales handoff', route.includes('you can request a sample') && route.includes('sample format, availability, charges and timing') && route.includes('Talk to an Expert'))
+ok('sample questions receive a qualified response and clear sales handoff', route.includes('you can request a sample') && route.includes('sample format, availability, charges and timing') && route.includes('Talk to an Expert') && route.includes('do you (?:provide|offer|have) samples?'))
 ok('quotation and sample fallback starts by asking only for product category', route.includes('commercialNextQuestion(text)') && route.includes("return 'Which carpet or rug category are you interested in?'"))
 ok('quotation and sample follow-ups ask one missing detail at a time', route.includes('Quote/sample qualification is deliberately progressive') && ['What approximate size or dimensions do you need?', 'Approximately how many pieces do you need?', 'Which country will the order be delivered to?'].every((question) => route.includes(question)))
 ok('quotation follow-up checks previously supplied product, size, quantity and destination', ['hasProduct', 'hasDimensions', 'hasQuantity', 'hasDestination'].every((signal) => route.includes(signal)))
