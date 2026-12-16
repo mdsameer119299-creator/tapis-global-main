@@ -91,6 +91,37 @@ function verifiedFallback(message: string): string | null {
   return null
 }
 
+// Resolve common one- or two-word buyer answers against the recent conversation.
+// This keeps guided mode conversational instead of returning an unrelated retrieval snippet.
+function shortFollowUpFallback(signals: ReturnType<typeof buildConversationSignals>): string | null {
+  if (!signals.isShortFollowUp) return null
+  const context = signals.recentUserContext
+  const latest = signals.latestNormalized
+
+  if (/\\b(hotel|hospitality|resort|guest room|lobby|corridor)\\b/.test(context) &&
+      /\\b(guest rooms?|corridors?|lobby|reception|restaurant|banquet|hallways?)\\b/.test(latest)) {
+    return `Got it — ${latest}. What approximate carpet or rug size and quantity do you need for this area?`
+  }
+
+  if (/\\b(importer|importing|distributor|wholesaler|dealer|retailer)\\b/.test(context)) {
+    if (/\\b(jute|wool|cotton|viscose|leather|sisal|dhurrie|dhurries|kilim|kilims|hand tufted|hand knotted|coir|rug|rugs|carpet|carpets)\\b/.test(latest)) {
+      return `Understood — ${latest}. Which country is the destination market, and what approximate quantity are you considering?`
+    }
+    return `Thanks, noted: ${latest}. Which carpet or rug category are you sourcing, and what approximate quantity do you need?`
+  }
+
+  if (/\\b(oem|private label)\\b/.test(context) && /\\b(existing design|new custom design|new design|custom design)\\b/.test(latest)) {
+    return `Understood — ${latest}. Which product category would you like us to develop or manufacture under your brand?`
+  }
+
+  if (/\\b(architect|interior designer|builder|developer|institutional)\\b/.test(context) &&
+      /\\b(hotel|resort|office|residential|apartment|villa|lobby|guest room|corridor|living room|bedroom)\\b/.test(latest)) {
+    return `Got it — ${latest}. Do you have approximate dimensions and quantity for the carpet or rug requirement?`
+  }
+
+  return null
+}
+
 function verifiedRetrievalFallback(query: string): string | null {
   const context = retrieveContext(query).split('\n').map((line) => line.trim()).filter(Boolean)
   if (context.length === 0) return null
@@ -153,7 +184,7 @@ export async function POST(req: Request) {
   // A product comparison, when detected, is answered directly (works even with
   // no AI key). Otherwise fall back to verified answers / retrieval.
   const comparison = buildComparison(signals)
-  const fallbackReply = comparison || verifiedFallback(signals.latestNormalized) || verifiedRetrievalFallback(signals.retrievalQuery)
+  const fallbackReply = comparison || verifiedFallback(signals.latestNormalized) || shortFollowUpFallback(signals) || verifiedRetrievalFallback(signals.retrievalQuery)
   if (!taraProviderAvailable()) {
     return withSession(NextResponse.json({ available: true, reply: fallbackReply || SAFE_FALLBACK, handoffSuggested: false, degraded: true }), sid, aiTurns)
   }
