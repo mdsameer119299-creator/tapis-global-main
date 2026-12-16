@@ -97,7 +97,8 @@ export default function Tara() {
     const quotationSignal = /\b(quote|quotation|quotations)\b/.test(normalized)
     const sampleSignal = /\b(samples?)\b/.test(normalized)
     const designSignal = /\b(my design|our design|own design|design file|artwork ready|design is ready|have the design)\b/.test(normalized)
-    const capturedProject = extractProjectDetails(historyBase)\n    setCtx((current) => ({ ...current, capturedProject: { product: capturedProject.product || current.capturedProject?.product || '', dimensions: capturedProject.dimensions || current.capturedProject?.dimensions || '', quantity: capturedProject.quantity || current.capturedProject?.quantity || '', destination: capturedProject.destination || current.capturedProject?.destination || '' }, quotationRequested: current.quotationRequested || quotationSignal, sampleRequested: current.sampleRequested || sampleSignal, designAvailable: current.designAvailable || designSignal }))
+    const capturedProject = extractProjectDetails(historyBase)
+    setCtx((current) => ({ ...current, capturedProject: { product: capturedProject.product || current.capturedProject?.product || '', dimensions: capturedProject.dimensions || current.capturedProject?.dimensions || '', quantity: capturedProject.quantity || current.capturedProject?.quantity || '', destination: capturedProject.destination || current.capturedProject?.destination || '' }, quotationRequested: current.quotationRequested || quotationSignal, sampleRequested: current.sampleRequested || sampleSignal, designAvailable: current.designAvailable || designSignal }))
     setMsgs((m) => [...m.map((x) => x.cards ? { ...x, cards: null } : x), userMsg]); trackEvent(EVENTS.taraMessageSent)
     const currentRequest = ++requestId.current
     try {
