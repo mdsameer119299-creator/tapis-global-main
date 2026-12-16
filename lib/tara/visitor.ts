@@ -31,9 +31,9 @@ function safeReferrer(request: Request): string | undefined {
   } catch { return undefined }
 }
 
-export async function upsertTaraVisitor(request: Request, pagePath?: string) {
+export async function upsertTaraVisitor(request: Request, pagePath?: string, requestedSessionId?: string) {
   const existing = readCookie(request.headers.get('cookie'), 'tara_sid')
-  const sessionId = isValidSid(existing) ? existing : newSessionId()
+  const sessionId = isValidSid(requestedSessionId) ? requestedSessionId : (isValidSid(existing) ? existing : newSessionId())
   const userAgent = request.headers.get('user-agent') || ''
   const device = /tablet|ipad/i.test(userAgent) ? 'tablet' : /mobile|android|iphone/i.test(userAgent) ? 'mobile' : 'desktop'
   const country = headerValue(request, 'x-vercel-ip-country')
