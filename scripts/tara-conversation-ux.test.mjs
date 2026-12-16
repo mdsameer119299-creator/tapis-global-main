@@ -36,6 +36,7 @@ ok('TARA includes project details in enquiry submission', ['company: f.company',
 ok('TARA extracts buyer-provided product, dimensions, quantity and destination', ['extractProjectDetails', 'productMatch', 'dimensionMatch', 'quantityMatch', 'destinations'].every((signal) => client.includes(signal)))
 ok('TARA pre-fills project fields in the human handoff form', ['ctx.capturedProject?.product', 'ctx.capturedProject?.dimensions', 'ctx.capturedProject?.quantity', 'ctx.capturedProject?.destination'].every((field) => client.includes(field)))
 ok('captured details are retained from buyer messages before opening the lead form', client.includes('extractProjectDetails(historyBase)') && client.includes('extractProjectDetails(msgs)'))
+ok('handoff preserves details captured from the latest message', client.includes('capturedProject.product || c.capturedProject?.product'))
 
 ok('quotation, sample and design intent are retained in TARA context', ['quotationRequested', 'sampleRequested', 'designAvailable'].every((signal) => client.includes(signal)))
 ok('quotation, sample and design intent are sent to sales with the enquiry', ['quotationRequested: ctx.quotationRequested', 'sampleRequested: (ctx.sampleRequested', 'designAvailable: ctx.designAvailable', 'Quotation requested:', 'Sample requested:', 'Design available:'].every((signal) => client.includes(signal)))
