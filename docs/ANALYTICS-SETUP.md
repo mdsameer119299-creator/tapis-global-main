@@ -65,12 +65,12 @@ This relies on the existing GA4 integration and does not require a new paid serv
 
 The protected TARA dashboard is available at `/admin/crafttrack/tara` using the existing CraftTrack admin login.
 
-TARA records a first-party anonymous session when a visitor opens the assistant. It records widget opens/closes, conversation starts, message counts, detected buyer type/product/destination categories, lead-form offers and successful lead handoffs. Coarse country/region/city values are captured only when the hosting platform supplies location headers. Location is approximate and may be blank.
+TARA records a first-party anonymous session when a visitor opens the assistant only after the visitor grants the existing analytics consent. A buyer may still submit a sales enquiry if analytics consent is declined. It records widget opens/closes, conversation starts, message counts, detected buyer type/product/destination categories, lead-form offers and successful lead handoffs. Coarse country/region/city values are captured only when the hosting platform supplies location headers. Location is approximate and may be blank.
 
 Privacy boundaries:
 - Visitor activity records do not store IP addresses or raw anonymous chat transcripts.
 - The buyer's name, email, phone/WhatsApp, location and recent chat context are stored as a sales lead only after the buyer checks the consent box and submits the form.
-- The sales lead includes the latest question and up to eight recent chat turns so the team can understand the request without asking the buyer to repeat it.
+- The sales lead includes the latest question and up to eight recent chat messages so the team can understand the request without asking the buyer to repeat it.
 - TARA event metadata is restricted to short, non-PII categories. Do not add message text, email addresses, phone numbers or uploaded content to analytics events.
 - Email-open tracking is not part of TARA Lead Intelligence. Opens are unreliable; use the dashboard's lead handoffs and existing tracked CraftTrack notifications where applicable.
 
