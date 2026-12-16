@@ -14,7 +14,7 @@ function readCookie(header: string | null, name: string): string | undefined {
 function headerValue(request: Request, key: string): string | undefined {
   const value = request.headers.get(key)?.trim()
   if (!value) return undefined
-  try { return decodeURIComponent(value).replace(/[\\u0000-\\u001f]/g, '').slice(0, 120) } catch { return value.replace(/[\\u0000-\\u001f]/g, '').slice(0, 120) }
+  try { return decodeURIComponent(value).replace(/[\x00-\x1f]/g, '').slice(0, 120) } catch { return value.replace(/[\x00-\x1f]/g, '').slice(0, 120) }
 }
 
 function safePagePath(value: string | undefined): string | undefined {
