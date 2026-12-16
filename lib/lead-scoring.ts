@@ -39,7 +39,7 @@ const FREE_EMAIL = /@(gmail|yahoo|hotmail|outlook|live|icloud|aol|proton(mail)?|
 const B2B_BUYERS = new Set([
   'architect', 'interior designer', 'hotel / resort', 'hospitality procurement', 'builder / developer',
   'importer', 'distributor', 'wholesaler', 'carpet dealer', 'furniture retailer', 'sourcing company',
-  'oem buyer', 'private label buyer', 'institutional buyer',
+  'oem buyer', 'private label buyer', 'oem / private label buyer', 'architect / interior designer', 'institutional buyer',
 ])
 const HIGH_INTENT_SOURCES = ['/solutions/', '/custom', '/products/', '/india/', '/countries/', '/catalogue', '/contact']
 
