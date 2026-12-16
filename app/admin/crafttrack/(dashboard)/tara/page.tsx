@@ -16,14 +16,13 @@ function Metric({ label, value, note }: { label: string; value: number; note: st
 }
 
 export default async function TaraLeadIntelligencePage() {
-  const [visitorCount, conversationCount, leadCount, hotLeadCount, quotationRequestCount, sampleRequestCount, completedHandoffCount, leads, visitors, events] = await Promise.all([
+  const [visitorCount, conversationCount, leadCount, hotLeadCount, quotationRequestCount, sampleRequestCount, leads, visitors, events] = await Promise.all([
     prisma.taraVisitor.count(),
     prisma.taraEvent.count({ where: { type: 'conversation_started' } }),
     prisma.taraLead.count(),
     prisma.taraLead.count({ where: { leadTemperature: 'hot' } }),
     prisma.taraLead.count({ where: { OR: [{ question: { contains: 'price', mode: 'insensitive' } }, { question: { contains: 'pricing', mode: 'insensitive' } }, { question: { contains: 'quote', mode: 'insensitive' } }, { question: { contains: 'moq', mode: 'insensitive' } }, { inquiryType: { contains: 'quote', mode: 'insensitive' } }] } }),
     prisma.taraLead.count({ where: { OR: [{ sampleRequirement: { not: null } }, { question: { contains: 'sample', mode: 'insensitive' } }] } }),
-    prisma.taraEvent.count({ where: { type: 'lead_submitted' } }),
     prisma.taraLead.findMany({ orderBy: { createdAt: 'desc' }, take: 60, include: { visitor: { select: { country: true, city: true, region: true } } } }),
     prisma.taraVisitor.findMany({ orderBy: { lastSeenAt: 'desc' }, take: 500, select: { country: true, city: true, region: true, lastSeenAt: true, _count: { select: { events: true, leads: true } } } }),
     prisma.taraEvent.findMany({ orderBy: { createdAt: 'desc' }, take: 500, select: { type: true, category: true, createdAt: true, visitor: { select: { country: true, city: true } } } }),
@@ -34,6 +33,7 @@ export default async function TaraLeadIntelligencePage() {
   const products = countBy(leads, (lead) => lead.product)
   const eventCounts = countBy(events, (event) => event.type)
   const recentVisitors = visitors.slice(0, 12)
+  const completedHandoffCount = leadCount
 
   return (
     <div className="space-y-8">
