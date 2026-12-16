@@ -33,6 +33,9 @@ function HANDOFF_OK(source) {
 
 ok('TARA lead form offers optional project qualification fields', ['Company / business name', 'Product / carpet or rug type', 'Approx. size / dimensions', 'Estimated quantity', 'Destination country (if different)', 'Required timeline', 'Sample requirement (if any)'].every((field) => client.includes(field)))
 ok('TARA includes project details in enquiry submission', ['company: f.company', 'product: f.product', 'dimensions: f.dimensions', 'quantity: f.quantity', 'destination: f.destination', 'timeline: f.timeline', 'sampleRequirement: f.sampleRequirement'].every((field) => client.includes(field)))
+ok('quotation, sample and design intent are retained in TARA context', ['quotationRequested', 'sampleRequested', 'designAvailable'].every((signal) => client.includes(signal)))
+ok('quotation, sample and design intent are sent to sales with the enquiry', ['quotationRequested: ctx.quotationRequested', 'sampleRequested: (ctx.sampleRequested', 'designAvailable: ctx.designAvailable', 'Quotation requested:', 'Sample requested:', 'Design available:'].every((signal) => client.includes(signal)))
+ok('server-side lead scoring trusts explicit intent flags from validated enquiry fields', [\"fields.sampleRequested === 'yes'\", \"fields.quotationRequested === 'yes'\"].every((signal) => leadScoring.includes(signal)))
 ok('server-side lead scoring uses dimensions, quantity, timeline and destination', ['dimensions: fields.dimensions', 'quantity: fields.quantity', 'requiredTimeline: fields.timeline', 'destination: fields.destination || fields.country'].every((field) => leadScoring.includes(field)))
 
 console.log(`\n${pass} passed, ${fail} failed`)
