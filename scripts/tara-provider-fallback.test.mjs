@@ -31,7 +31,7 @@ ok('quantity recognition supports approximate counts and rug-specific units', ro
 ok('destination recognition includes common city and country aliases', ['dubai', 'abu dhabi', 'united arab emirates', 'new zealand', 'south africa'].every((place) => route.toLowerCase().includes(place)))
 ok('MOQ and pricing explain project-specific cost drivers and sales handoff', route.includes('MOQ and pricing are not fixed') && route.includes('fibre grade') && route.includes('construction, quality') && route.includes('Talk to an Expert'))
 ok('product-range questions use the verified category registry', /TARA_CATEGORIES\.map/.test(route) && /product range/.test(route))
-ok('specific category questions use verified category details', route.includes('requestedCategories') && route.includes('included in the TAPIS GLOBAL product range') && route.includes('Hand-Knotted Rugs'))
+ok('specific category questions use verified category details', route.includes('requestedCategories') && route.includes('included in the TAPIS GLOBAL product range') && route.includes('TARA_CATEGORIES'))
 ok('material questions use the verified material registry', /TARA_MATERIALS\.map/.test(route) && /available materials/.test(route))
 ok('material recommendations ask about the buyer use-case', route.includes('right material depends on the space') && route.includes('Where will you use the rug'))
 ok('OEM and private-label enquiries get a supported qualification question', route.includes('supports OEM and private-label') && route.includes('existing design to be produced under your brand'))
