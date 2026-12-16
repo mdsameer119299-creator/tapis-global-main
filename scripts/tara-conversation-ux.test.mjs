@@ -70,7 +70,7 @@ ok('TARA captures approximate location only after analytics consent', client.inc
 ok('visitor records use coarse geo headers and never store IP addresses', visitor.includes('x-vercel-ip-country') && visitor.includes('x-vercel-ip-city') && !visitor.includes('getClientIp'))
 ok('TARA lead is stored in PostgreSQL before email notification', enquiry.includes('prisma.taraLead.create') && enquiry.indexOf('prisma.taraLead.create') < enquiry.indexOf('sendEnquiryEmail(parsed)'))
 ok('email notification failure does not discard a saved TARA lead', enquiry.includes("parsed.formType === 'tara' && taraLeadSaved") && enquiry.includes('notificationStatus: \'failed\''))
-ok('dashboard shows visitor, conversation, lead and hot-lead metrics', ['Unique TARA visitors', 'Conversations started', 'Captured sales leads', 'Hot leads'].every((label) => dashboard.includes(label)))
+ok('dashboard shows visitor, conversation, lead and hot-lead metrics', ['Consented visitor sessions', 'Conversations started', 'Captured sales leads', 'Hot leads'].every((label) => dashboard.includes(label)))
 ok('dashboard shows pricing, sample and completed handoff metrics', ['Pricing / MOQ requests', 'Sample requests', 'Completed handoffs'].every((label) => dashboard.includes(label)))
 ok('dashboard includes buyer type, product interest, locations and recent enquiries', ['Visitor countries', 'Buyer types', 'Product interests', 'Recent TARA enquiries'].every((label) => dashboard.includes(label)))
 ok('TARA lead schema stores visitor events and consented leads separately', ['model TaraVisitor', 'model TaraEvent', 'model TaraLead'].every((model) => schema.includes(model)))
