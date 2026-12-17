@@ -47,7 +47,7 @@ export function buildSalesConversationReply(turns: TaraTurn[]): string | null {
   const history = userTurns.map((turn) => turn.content.trim()).filter(Boolean).join(' ')
   const latest = userTurns[userTurns.length - 1].content.trim()
   if (!history || !latest || !BUYING_INTENT.test(history) || !PRODUCT.test(history)) return null
-  const generalHelpRequest = /\\b(?:can|could|would) you (?:help|assist|guide|suggest|recommend)\\b/i.test(latest)
+  const generalHelpRequest = /\b(?:can|could|would) you (?:help|assist|guide|suggest|recommend)\b/i.test(latest)
   if (COMMERCIAL_INTENT.test(latest) || (latest.includes('?') && DIRECT_QUESTION.test(latest) && !generalHelpRequest)) return null
 
   const application = applicationOf(history)
