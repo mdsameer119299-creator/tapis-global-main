@@ -20,6 +20,11 @@ export type DayPart = 'morning' | 'afternoon' | 'evening'
 export interface SmallTalkOptions {
   /** Part of the day in India Standard Time, only when the visitor is known to be in India. */
   dayPart?: DayPart | null
+  /**
+   * The next discovery question for a live enquiry (see buildSalesNextStep). When the visitor has already shared a
+   * requirement, a greeting says hello and then continues with this instead of a generic "continue" prompt.
+   */
+  nextStep?: string | null
 }
 
 const ADDRESS = '(?: (?:tara|there|team|sir|madam|ma am|everyone|all|again|friend))*'
@@ -112,12 +117,15 @@ export function smallTalkReply(turns: TaraTurn[], options: SmallTalkOptions = {}
 
   // First form unless TARA's previous message already contained it.
   const form = ([first, repeat]: [string, string]) => (lastAssistant.includes(first) ? repeat : first)
+  // With a live requirement and a known next step, continue from it rather than asking the visitor to start over.
+  const nextStep = options.nextStep?.trim()
+  const ask = () => (hasRequirement && nextStep ? nextStep : form(hasRequirement ? ASK_CONTEXT : ASK))
 
   let text: string
   if (kinds.has('bye')) {
     text = form(hasRequirement ? BYE_CONTEXT : BYE)
   } else if (kinds.has('nice')) {
-    text = `${form(NICE)} ${form(hasRequirement ? ASK_CONTEXT : ASK)}`
+    text = `${form(NICE)} ${ask()}`
   } else if (kinds.has('thanks')) {
     text = form(hasRequirement ? THANKS_CONTEXT : THANKS)
   } else if (kinds.has('how') || kinds.has('greet') || kinds.has('time')) {
@@ -128,7 +136,7 @@ export function smallTalkReply(turns: TaraTurn[], options: SmallTalkOptions = {}
     const how = kinds.has('how')
     // Welcome only a visitor who has not yet shared a requirement; a returning visitor gets a plain greeting.
     const opener = !greeted ? '' : afterOpening ? `${word}.` : lastAssistant.startsWith(word) ? `${word} again.` : how || hasRequirement ? `${word}.` : `${word}, and welcome to TAPIS GLOBAL.`
-    text = [opener, how ? form(HOW) : '', form(hasRequirement ? ASK_CONTEXT : ASK)].filter(Boolean).join(' ')
+    text = [opener, how ? form(HOW) : '', ask()].filter(Boolean).join(' ')
   } else {
     text = form(hasRequirement ? ACK_CONTEXT : ACK)
   }

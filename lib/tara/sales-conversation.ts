@@ -18,7 +18,8 @@ function applicationOf(text: string): Application | null {
 function hasArea(text: string, application: Application): boolean {
   if (application === 'hotel') return /\b(guest rooms?|corridors?|hallways?|lobby|reception|banquet|restaurant|stairs?|conference rooms?)\b/i.test(text)
   if (application === 'home') return /\b(living rooms?|bedrooms?|dining rooms?|hallways?|stairs?|nursery|kids? rooms?|study|home office)\b/i.test(text)
-  if (application === 'office') return /\b(reception|meeting rooms?|workspaces?|offices?|corridors?|lobby|boardroom|conference rooms?)\b/i.test(text)
+  // The bare word "office" names the application, not the area; only a specific kind of office counts as an area.
+  if (application === 'office') return /\b(reception|meeting rooms?|workspaces?|(?:private|executive|open[- ]plan|manager'?s?|director'?s?) offices?|corridors?|lobby|boardroom|conference rooms?)\b/i.test(text)
   return /\b(reception|corridors?|hallways?|lobby|dining|guest areas?|rooms?|stairs?|entrance)\b/i.test(text)
 }
 
@@ -30,8 +31,14 @@ function hasDimensions(text: string): boolean {
   return dimensionPair.test(text) || singleDimension.test(text) || floorArea.test(text) || labelled.test(text)
 }
 
+// Words that describe a measurement or size rather than the product being counted.
+const MEASURE_WORDS = 'ft|feet|foot|in|inch|inches|cm|mm|m|metres?|meters?|sqm|sq|sqft|square|x|by|star'
+const QUANTITY_UNITS = 'pcs?|pieces?|units?|sets?|rooms?|corridors?|rugs?|carpets?|areas?|rolls?'
+// A count followed, after up to three descriptive words, by a unit: "500 jute rugs", "200 hand tufted wool carpets".
+const DESCRIBED_QUANTITY = new RegExp(`\\b\\d[\\d,]*(?:\\.\\d+)?\\s+(?!(?:${MEASURE_WORDS})\\b)(?:[a-z-]+\\s+){0,3}?(?:${QUANTITY_UNITS})\\b`, 'i')
+
 function hasQuantity(text: string): boolean {
-  return /\b(?:around|about|approx(?:imately)?|roughly)?\s*\d[\d,]*(?:\.\d+)?\s*(?:pcs?|pieces?|units?|sets?|rooms?|corridors?|rugs?|carpets?|areas?|rolls?)\b|\b(quantity|qty)\s*[:=-]?\s*\d/i.test(text)
+  return /\b(?:around|about|approx(?:imately)?|roughly)?\s*\d[\d,]*(?:\.\d+)?\s*(?:pcs?|pieces?|units?|sets?|rooms?|corridors?|rugs?|carpets?|areas?|rolls?)\b|\b(quantity|qty)\s*[:=-]?\s*\d/i.test(text) || DESCRIBED_QUANTITY.test(text)
 }
 
 /**
@@ -79,4 +86,15 @@ export function buildSalesConversationReply(turns: TaraTurn[]): string | null {
   }
 
   return 'That gives me a useful starting brief. Would you like me to suggest suitable materials and constructions for this area?'
+}
+
+/**
+ * The next discovery question on its own, without the leading acknowledgement ("Thank you." / "Understood."),
+ * so that a greeting can say hello and then continue from what the buyer has already told us.
+ */
+export function buildSalesNextStep(turns: TaraTurn[]): string | null {
+  const reply = buildSalesConversationReply(turns)
+  if (!reply) return null
+  const match = reply.match(/^[^.?!]+[.!]\s+(\S[\s\S]*)$/)
+  return match ? match[1] : null
 }

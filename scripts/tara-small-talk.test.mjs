@@ -175,6 +175,20 @@ const restoreDate = () => { globalThis.Date = RealDate }
   ok('route: greeting + requirement goes to the sales flow, not small talk', r.status === 200 && !/^hello, and welcome/i.test(r.json.reply) && /size|dimension|piece|jute|quantity|country|deliver/i.test(r.json.reply), JSON.stringify(r.json))
   r = await post([u('I need wool rugs for a hotel'), a('Is this for guest rooms, corridors, a lobby or an event space?'), u('hello?')])
   ok('route: mid-conversation "hello?" does not restart with "What are you looking for?"', r.status === 200 && !/what are you looking for/i.test(r.json.reply), r.json.reply)
+  // Regression: a greeting during a live enquiry acknowledges briefly, then continues from the details the buyer already gave.
+  const SIZE_Q = 'Thank you. What approximate size or dimensions do you need for each rug?'
+  r = await post([u('Hi, I need 500 jute rugs for USA'), a(SIZE_Q), u('Hi')])
+  ok('route: mid-conversation "Hi" acknowledges briefly and continues with the next missing detail', r.status === 200 && /^Hello\. /.test(r.json.reply) && /size or dimensions/i.test(r.json.reply) && r.json.reply.length < 140, JSON.stringify(r.json))
+  ok('route: mid-conversation "Hi" does not ask again for quantity, destination or application', !/what kind of space|how many|quantity|which country|destination|looking for|would you like to continue/i.test(r.json.reply), r.json.reply)
+  ok('route: mid-conversation "Hi" is still answered without AI, handoff or lead capture', r.json.degraded !== true && r.json.handoffSuggested === false && !r.json.leadCaptureSuggested, JSON.stringify(r.json))
+  r = await post([u('I need 500 jute rugs for USA'), a(SIZE_Q), u('about 8 ft by 10 ft'), a('Certainly. What kind of space are you sourcing the carpet or rug for — a home, hotel, office or another project?'), u('Good morning')])
+  ok('route: after size is given, a greeting moves on to the application and never re-asks size', r.status === 200 && /^Good morning\. /.test(r.json.reply) && /what kind of space/i.test(r.json.reply) && !/size or dimensions|how many|quantity/i.test(r.json.reply), r.json.reply)
+  r = await post([u('I need wool rugs for a hotel'), a('Is this for guest rooms, corridors, a lobby or an event space?'), u('hello?')])
+  ok('route: "hello?" continues with the pending hotel-area question instead of a generic prompt', r.status === 200 && /^Hello\. /.test(r.json.reply) && /part of the hotel/i.test(r.json.reply), r.json.reply)
+  r = await post([u('Hi, I need 500 jute rugs for USA')])
+  ok('route: greeting + requirement is answered by the sales flow with the next missing detail', r.status === 200 && !/^hello, and welcome/i.test(r.json.reply) && /size or dimensions/i.test(r.json.reply) && !/what kind of space/i.test(r.json.reply), r.json.reply)
+  r = await post([u('I need 500 jute rugs for USA'), a(SIZE_Q), u('thanks')])
+  ok('route: thanks mid-conversation is unchanged (no forced question)', r.status === 200 && /^You're welcome\./.test(r.json.reply), r.json.reply)
   r = await post(fresh('What is the price?'))
   ok('route: pricing still suggests lead capture exactly as before', r.json.leadCaptureSuggested === true && /pricing/i.test(r.json.leadCaptureReason || ''), JSON.stringify(r.json))
   r = await post(fresh('can I talk to the team?'))
@@ -215,6 +229,21 @@ const restoreDate = () => { globalThis.Date = RealDate }
   ok('route still imports nothing from prisma or CraftTrack', !/prisma|crafttrack/i.test(route))
   const personality = readFileSync(resolve(ROOT, 'lib/tara/knowledge/personality.ts'), 'utf8')
   ok('the chat-open message is still exported as TARA_GREETING (covered by tara-opening-message.test.mjs)', personality.includes('export const TARA_GREETING ='))
+}
+
+// ── nextStep: a greeting during a live enquiry continues from the buyer's own context ──
+{
+  const NEXT = 'What approximate size or dimensions do you need for each rug?'
+  const live = [u('I need 500 jute rugs for USA'), a('Thank you. ' + NEXT)]
+  ok('nextStep: a greeting with a known requirement continues with the supplied next step', reply([...live, u('Hi')], { nextStep: NEXT }) === `Hello. ${NEXT}`, reply([...live, u('Hi')], { nextStep: NEXT }))
+  ok('nextStep: the visitor\'s own time greeting is mirrored before the next step', reply([...live, u('Good evening')], { nextStep: NEXT }) === `Good evening. ${NEXT}`)
+  ok('nextStep: "how are you" is answered and then the next step follows', reply([...live, u('Hi, how are you?')], { nextStep: NEXT }) === `Hello. I'm well, thank you for asking. ${NEXT}`, reply([...live, u('Hi, how are you?')], { nextStep: NEXT }))
+  ok('nextStep: without it, a returning greeting keeps the existing context wording', reply([...live, u('Hi')]) === 'Hello. Would you like to continue with your requirement?')
+  ok('nextStep: ignored when there is no earlier requirement (plain greeting unchanged)', reply(fresh('Hi'), { nextStep: NEXT }) === reply(fresh('Hi')) && reply(bare('Hi'), { nextStep: NEXT }) === reply(bare('Hi')))
+  ok('nextStep: thanks and goodbye are not turned into questions', reply([...live, u('thanks')], { nextStep: NEXT }) === reply([...live, u('thanks')]) && reply([...live, u('bye')], { nextStep: NEXT }) === reply([...live, u('bye')]))
+  ok('nextStep: a greeting that carries a requirement still returns null (sales flow)', reply([u('Hi, I need 500 jute rugs for USA')], { nextStep: NEXT }) === null)
+  ok('nextStep: never an exact repeat of the previous assistant message', reply([u('I need rugs'), a('Hello. ' + NEXT), u('Hi')], { nextStep: NEXT }) !== 'Hello. ' + NEXT)
+  ok('nextStep: no emoji, no exclamation marks, one short reply', !/[!\p{Extended_Pictographic}]/u.test(reply([...live, u('Hi')], { nextStep: NEXT })) && reply([...live, u('Hi')], { nextStep: NEXT }).length < 100)
 }
 
 console.log(`\n${pass} passed, ${fail} failed`)
