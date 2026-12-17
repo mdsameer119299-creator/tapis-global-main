@@ -23,6 +23,8 @@ const u = (content) => ({ role: 'user', content })
 const a = (content) => ({ role: 'assistant', content })
 // What the website sends on a fresh chat: TARA's opening message, then the visitor's first message.
 const fresh = (text) => [a(TARA_GREETING), u(text)]
+// A conversation that did not start with the chat-open message (e.g. the API called directly).
+const bare = (text) => [u(text)]
 const reply = (turns, options) => smallTalkReply(turns, options)
 
 const PUSHY = /\b(which (carpet|rug)|what are you looking for|choose a carpet|talk to the team|enquiry|quotation|moq|pricing guidance|send (me )?your|lead|form)\b/i
@@ -42,8 +44,8 @@ for (const g of ['Hi', 'Hello', 'Hey', 'Good morning', 'Good afternoon', 'Good e
 for (const g of ['HELLO', 'hElLo!!!', '  hi.  ', 'heyyy', 'hiii', 'Hello,', 'hi 👋', 'Hello TARA', 'hi tara!', 'Good Morning!', 'GOOD EVENING.', 'hello there', 'Hey there!', 'namaste', 'how are you', 'HOW ARE YOU???', 'how r u', "how's it going?", 'hello, how are you?', 'Hi, good morning!']) {
   ok(`variant "${g}" is recognised`, typeof reply(fresh(g)) === 'string')
 }
-ok('how are you gets a brief personal answer, then the offer to help', /^I'm well, thank you for asking\. How can I help you today\?$/.test(reply(fresh('How are you?')) || ''), reply(fresh('How are you?')))
-ok('greeting + how are you answers both in order', /^Hello\. I'm well, thank you for asking\. How can I help you today\?$/.test(reply(fresh('Hello, how are you?')) || ''), reply(fresh('Hello, how are you?')))
+ok('how are you gets a brief personal answer, then the offer to help', /^I'm well, thank you for asking\. What can I help you with\?$/.test(reply(fresh('How are you?')) || ''), reply(fresh('How are you?')))
+ok('greeting + how are you answers both in order', /^Hello\. I'm well, thank you for asking\. What can I help you with\?$/.test(reply(fresh('Hello, how are you?')) || ''), reply(fresh('Hello, how are you?')))
 
 // ── 3. Tone: polished, professional, not over-enthusiastic ──────────────────
 {
@@ -64,12 +66,13 @@ ok('greeting + how are you answers both in order', /^Hello\. I'm well, thank you
 }
 
 // ── 4. Time of day: mirror the visitor, use IST only when it is reliable ────
-ok('visitor "Good morning" is mirrored', /^Good morning, and welcome to TAPIS GLOBAL\. How can I help you today\?$/.test(reply(fresh('Good morning')) || ''), reply(fresh('Good morning')))
+ok('visitor "Good morning" is mirrored', /^Good morning\. What can I help you with\?$/.test(reply(fresh('Good morning')) || ''), reply(fresh('Good morning')))
+ok('without a chat-open message, a mirrored greeting also welcomes the visitor', /^Good morning, and welcome to TAPIS GLOBAL\. How can I help you today\?$/.test(reply(bare('Good morning')) || ''), reply(bare('Good morning')))
 ok('visitor "good afternoon!" is mirrored', /^Good afternoon/.test(reply(fresh('good afternoon!')) || ''))
 ok('visitor "GOOD EVENING" is mirrored', /^Good evening/.test(reply(fresh('GOOD EVENING')) || ''))
 ok('the visitor\'s own greeting wins over the IST clock', /^Good evening/.test(reply(fresh('Good evening'), { dayPart: 'morning' }) || ''))
-ok('a plain greeting with no reliable time is neutral', /^Hello, and welcome to TAPIS GLOBAL\./.test(reply(fresh('Hi')) || '') && /^Hello, and welcome/.test(reply(fresh('Hi'), { dayPart: null }) || ''))
-ok('a plain greeting uses the IST day part when one is supplied', /^Good morning, and welcome/.test(reply(fresh('Hi'), { dayPart: 'morning' }) || '') && /^Good afternoon, and welcome/.test(reply(fresh('Hello'), { dayPart: 'afternoon' }) || '') && /^Good evening, and welcome/.test(reply(fresh('Hey'), { dayPart: 'evening' }) || ''))
+ok('a plain greeting with no reliable time is neutral', /^Hello\. /.test(reply(fresh('Hi')) || '') && /^Hello\. /.test(reply(fresh('Hi'), { dayPart: null }) || '') && /^Hello, and welcome to TAPIS GLOBAL\./.test(reply(bare('Hi')) || ''))
+ok('a plain greeting uses the IST day part when one is supplied', /^Good morning\. /.test(reply(fresh('Hi'), { dayPart: 'morning' }) || '') && /^Good afternoon\. /.test(reply(fresh('Hello'), { dayPart: 'afternoon' }) || '') && /^Good evening\. /.test(reply(fresh('Hey'), { dayPart: 'evening' }) || '') && /^Good morning, and welcome/.test(reply(bare('Hi'), { dayPart: 'morning' }) || ''))
 ok('IST 09:00 is morning', istDayPart(new Date('2026-12-17T03:30:00Z')) === 'morning')
 ok('IST 05:00 is the start of morning', istDayPart(new Date('2026-12-16T23:30:00Z')) === 'morning')
 ok('IST 11:59 is still morning', istDayPart(new Date('2026-12-17T06:29:00Z')) === 'morning')
@@ -140,7 +143,8 @@ for (const msg of [
     ok(`repeated ${label}: never an identical reply twice in a row`, out.every((r, i) => typeof r === 'string' && (i === 0 || r !== out[i - 1])), JSON.stringify(out))
   }
   const g = chain(['Hi', 'Hello'])
-  ok('a second greeting is a natural "again" reply, short and professional', /^Hello again\. What can I help you with\?$/.test(g[1] || ''), g[1])
+  ok('the first greeting after the opening is brief and does not re-welcome', g[0] === 'Hello. What can I help you with?', g[0])
+  ok('a second greeting is a natural "again" reply, short and professional', /^Hello again\. (How can I help you today|What can I help you with)\?$/.test(g[1] || ''), g[1])
   const t = chain(['thanks', 'thank you'])
   ok('a second thanks gets a brief acknowledgement', t[1] === "You're welcome." || /^Not at all/.test(t[1] || ''), t[1])
   const chainCtx = (messages) => { const turns = [...ctxTurns]; const out = []; for (const m of messages) { turns.push(u(m)); const r = reply(turns); out.push(r); turns.push(a(r)) } return out }
@@ -182,18 +186,18 @@ const restoreDate = () => { globalThis.Date = RealDate }
   try {
     atUtc('2026-12-17T06:45:00Z') // 12:15 IST
     r = await post(fresh('Hello'), { 'x-vercel-ip-country': 'IN' })
-    ok('route: visitor in India at 12:15 IST gets a good-afternoon greeting', /^Good afternoon, and welcome/.test(r.json.reply), r.json.reply)
+    ok('route: visitor in India at 12:15 IST gets a good-afternoon greeting', /^Good afternoon\. /.test(r.json.reply), r.json.reply)
     r = await post(fresh('Hello'), { 'x-vercel-ip-timezone': 'Asia/Kolkata' })
-    ok('route: Asia/Kolkata time zone header is treated as IST', /^Good afternoon, and welcome/.test(r.json.reply), r.json.reply)
+    ok('route: Asia/Kolkata time zone header is treated as IST', /^Good afternoon\. /.test(r.json.reply), r.json.reply)
     r = await post(fresh('Hello'), { 'x-vercel-ip-country': 'US', 'x-vercel-ip-timezone': 'America/New_York' })
-    ok('route: visitor outside India gets a neutral greeting even at 12:15 IST', /^Hello, and welcome/.test(r.json.reply), r.json.reply)
+    ok('route: visitor outside India gets a neutral greeting even at 12:15 IST', /^Hello\. /.test(r.json.reply), r.json.reply)
     r = await post(fresh('Hello'))
-    ok('route: no location information gives a neutral greeting', /^Hello, and welcome/.test(r.json.reply), r.json.reply)
+    ok('route: no location information gives a neutral greeting', /^Hello\. /.test(r.json.reply), r.json.reply)
     r = await post(fresh('Good morning'), { 'x-vercel-ip-country': 'IN' })
     ok('route: the visitor\'s own "Good morning" is mirrored even at 12:15 IST', /^Good morning/.test(r.json.reply), r.json.reply)
     atUtc('2026-12-17T17:30:00Z') // 23:00 IST
     r = await post(fresh('Hello'), { 'x-vercel-ip-country': 'IN' })
-    ok('route: visitor in India at 23:00 IST gets a neutral greeting', /^Hello, and welcome/.test(r.json.reply), r.json.reply)
+    ok('route: visitor in India at 23:00 IST gets a neutral greeting', /^Hello\. /.test(r.json.reply), r.json.reply)
   } finally { restoreDate() }
 }
 
@@ -210,7 +214,7 @@ const restoreDate = () => { globalThis.Date = RealDate }
   ok('paid AI still requires explicit opt-in AND key', /TARA_ENABLE_PAID_AI === 'true' && Boolean\(process\.env\.ANTHROPIC_API_KEY\)/.test(provider))
   ok('route still imports nothing from prisma or CraftTrack', !/prisma|crafttrack/i.test(route))
   const personality = readFileSync(resolve(ROOT, 'lib/tara/knowledge/personality.ts'), 'utf8')
-  ok('the chat-open message (TARA_GREETING) is untouched by this change', personality.includes("TARA_GREETING =") && /I'm TARA, your AI Rug & Carpet Advisor for TAPIS GLOBAL/.test(personality))
+  ok('the chat-open message is still exported as TARA_GREETING (covered by tara-opening-message.test.mjs)', personality.includes('export const TARA_GREETING ='))
 }
 
 console.log(`\n${pass} passed, ${fail} failed`)

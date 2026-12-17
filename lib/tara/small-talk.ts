@@ -100,9 +100,9 @@ export function smallTalkReply(turns: TaraTurn[], options: SmallTalkOptions = {}
   const visitorPhrase = found.find((item) => item?.kind === 'time')?.phrase
 
   const before = turns.slice(0, lastIndex)
-  const previous = [...before].reverse().find((turn) => turn.role === 'assistant')?.content ?? ''
-  // The chat-open message is not a reply to anything the visitor said, so it never counts as "already said".
-  const lastAssistant = previous === TARA_GREETING ? '' : previous
+  const lastAssistant = [...before].reverse().find((turn) => turn.role === 'assistant')?.content ?? ''
+  // The visitor was just welcomed by the chat-open message, so a first greeting is not welcomed twice.
+  const afterOpening = lastAssistant === TARA_GREETING
   const hasRequirement = before.some((turn) => turn.role === 'user' && BUYER_INTENT.test(turn.content))
 
   // "Okay" / "Sure" answer a question TARA has just asked; only treat them as small talk
@@ -127,7 +127,7 @@ export function smallTalkReply(turns: TaraTurn[], options: SmallTalkOptions = {}
     const greeted = kinds.has('greet') || kinds.has('time')
     const how = kinds.has('how')
     // Welcome only a visitor who has not yet shared a requirement; a returning visitor gets a plain greeting.
-    const opener = !greeted ? '' : lastAssistant.startsWith(word) ? `${word} again.` : how || hasRequirement ? `${word}.` : `${word}, and welcome to TAPIS GLOBAL.`
+    const opener = !greeted ? '' : afterOpening ? `${word}.` : lastAssistant.startsWith(word) ? `${word} again.` : how || hasRequirement ? `${word}.` : `${word}, and welcome to TAPIS GLOBAL.`
     text = [opener, how ? form(HOW) : '', form(hasRequirement ? ASK_CONTEXT : ASK)].filter(Boolean).join(' ')
   } else {
     text = form(hasRequirement ? ACK_CONTEXT : ACK)
