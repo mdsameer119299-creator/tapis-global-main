@@ -1,7 +1,7 @@
 import { NextResponse } from 'next/server'
 import { taraProviderAvailable, taraComplete } from '@/lib/tara/provider'
 import { TARA_SYSTEM_PROMPT, retrieveContext, needsHandoff, TARA_CATEGORIES, TARA_MATERIALS } from '@/lib/tara/knowledge'
-import { smallTalkReply } from '@/lib/tara/small-talk'
+import { smallTalkReply, istDayPart, visitorInIndia } from '@/lib/tara/small-talk'
 import { buildConversationSignals, buildConversationGuidance } from '@/lib/tara/conversation-intelligence'
 import { buildRecommendation } from '@/lib/tara/recommend'
 import { buildComparison } from '@/lib/tara/compare'
@@ -211,7 +211,9 @@ export async function POST(req: Request) {
   const lastUser = [...turns].reverse().find((t) => t.role === 'user')?.content ?? ''
   // Greetings and small talk are answered directly (no AI call, no lead prompt); anything that also
   // carries a buyer request returns null and continues into the existing sales flow below.
-  const smallTalk = smallTalkReply(turns)
+  // A time-based greeting (IST) is used only when the visitor is known to be in India; otherwise it stays neutral.
+  const inIndia = visitorInIndia(req.headers.get('x-vercel-ip-country'), req.headers.get('x-vercel-ip-timezone'))
+  const smallTalk = smallTalkReply(turns, { dayPart: inIndia ? istDayPart(new Date()) : null })
   if (smallTalk) {
     return withSession(NextResponse.json({ available: true, reply: smallTalk, handoffSuggested: false }), sid, aiTurns)
   }

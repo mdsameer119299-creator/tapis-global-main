@@ -4,13 +4,23 @@ import type { TaraTurn } from './provider'
 /**
  * Greetings and small talk for TARA.
  *
- * Pure text logic: no I/O, no state. The chat route calls `smallTalkReply` before the
- * sales and enquiry flow. It returns a short, natural reply only when the WHOLE visitor
- * message is social ("Hi", "Good morning, how are you?", "Thanks", "Bye"). Anything that
- * also carries a buyer request returns null, so the existing sales flow handles it.
+ * Pure text logic: no I/O, no state, no randomness and no clock of its own. The chat route calls
+ * `smallTalkReply` before the sales and enquiry flow. It returns a short reply only when the WHOLE
+ * visitor message is social ("Hi", "Good morning, how are you?", "Thanks", "Bye"). Anything that also
+ * carries a buyer request returns null, so the existing sales flow handles it.
+ *
+ * Tone: polished and approachable, one or two short sentences, no emoji, no exclamation marks.
+ * Wording is fixed rather than rotated; a reply only changes when the visitor repeats themselves,
+ * so TARA never sends the same message twice in a row.
  */
 
 type Kind = 'greet' | 'time' | 'how' | 'thanks' | 'nice' | 'ack' | 'bye'
+export type DayPart = 'morning' | 'afternoon' | 'evening'
+
+export interface SmallTalkOptions {
+  /** Part of the day in India Standard Time, only when the visitor is known to be in India. */
+  dayPart?: DayPart | null
+}
 
 const ADDRESS = '(?: (?:tara|there|team|sir|madam|ma am|everyone|all|again|friend))*'
 const PATTERNS: Array<[Kind, RegExp]> = [
@@ -24,24 +34,21 @@ const PATTERNS: Array<[Kind, RegExp]> = [
 ]
 
 const BUYER_INTENT = /\b(rugs?|carpets?|dhurries|dhurrie|kilims?|jute|wool|sisal|viscose|cotton|moq|price|prices|pricing|quote|quotation|samples?|quantity|pieces|pcs|sqm|importer|distributor|wholesaler|hotel|project|orders?|manufactur\w*|custom\w*|size|dimensions?|requirement)\b|\b\d+\s*(?:x|by)\s*\d+/i
-const GENERIC_ASK = /how can i (?:help|assist)|how may i (?:help|assist)|what can i help|what brings you|anything else i can help|anything else you need/i
+const GENERIC_ASK = /how can i (?:help|assist)|what can i help|anything else i can help|anything else you need/i
 
-const OPENERS = ['Hello!', 'Hi there!', 'Hello, and welcome to TAPIS GLOBAL!', 'Welcome to TAPIS GLOBAL!']
-const HOW = ["I'm doing very well, thank you for asking.", "I'm doing great, thank you. I hope you are too.", "I'm good, thank you for asking.", "I'm well, thank you!"]
-const ASK = ['How can I help you today?', 'What can I help you with today?', 'How may I assist you?', 'What brings you to TAPIS GLOBAL today?']
-const ASK_CONTEXT = [
-  'Shall we carry on with your requirement, or is there something else I can help with?',
-  'Would you like to continue with your enquiry, or is there anything else you need?',
-  "I'm happy to pick up where we left off on your project whenever you're ready.",
-  "Is there anything you'd like to add to your requirement?",
-]
-const THANKS = ["You're welcome! If you have any questions about our carpets and rugs, I'm happy to help.", 'My pleasure! I am here if anything else comes up.', 'Glad I could help! Feel free to ask me anything about our carpets and rugs.', "You're very welcome."]
-const THANKS_CONTEXT = ["You're welcome! Is there anything you'd like to add or change on your requirement?", "My pleasure! I'm happy to carry on with your requirement whenever you are.", "Glad to help! Let me know if there's anything else about your project.", "You're very welcome. I'm here whenever you want to continue with your enquiry."]
-const NICE = ['Nice to meet you too!', "It's a pleasure to meet you as well!", 'Lovely to meet you too!', 'The pleasure is mine!']
-const ACK = ["Great, just let me know whenever you have a question.", "Of course. I'm here if you need anything.", "Sounds good. Feel free to ask whenever you're ready.", "Perfect. I'm here whenever you need me."]
-const ACK_CONTEXT = ["Great, we can carry on with your requirement whenever you're ready.", "Sounds good. Let me know how you'd like to continue with your project.", "Of course. I'm here to continue with your enquiry whenever you're ready."]
-const BYE = ['Thank you for stopping by. Take care, and welcome back any time.', "Goodbye for now, and have a good day! I'm here whenever you need me.", "Take care! Feel free to come back whenever you'd like help with carpets or rugs."]
-const BYE_CONTEXT = ["Take care! Your requirement is noted in this chat, and I'm here whenever you'd like to continue.", "Thank you, and have a good day! Come back any time to continue with your enquiry.", "Goodbye for now. Take care, and welcome back whenever you'd like to carry on with your project."]
+// Each phrase has a first form and a short follow-up form used only when the previous TARA message already said it.
+const ASK: [string, string] = ['How can I help you today?', 'What can I help you with?']
+const ASK_CONTEXT: [string, string] = ['Would you like to continue with your requirement?', "I'm here whenever you are ready to continue with your requirement."]
+const HOW: [string, string] = ["I'm well, thank you for asking.", "I'm well, thank you."]
+const THANKS: [string, string] = ["You're welcome. If you have any other questions about our carpets and rugs, I'm happy to help.", "You're welcome."]
+const THANKS_CONTEXT: [string, string] = ["You're welcome. Is there anything you would like to add or change in your requirement?", "Not at all. I'm here whenever you would like to continue with your requirement."]
+const NICE: [string, string] = ['Nice to meet you too.', 'Likewise.']
+const ACK: [string, string] = ['Certainly. Please let me know if you have any questions.', 'Of course.']
+const ACK_CONTEXT: [string, string] = ['Certainly. We can continue with your requirement whenever you are ready.', "Of course. I'm here when you are ready to continue."]
+const BYE: [string, string] = ['Thank you for visiting TAPIS GLOBAL. Have a good day, and please come back any time.', 'Goodbye, and take care.']
+const BYE_CONTEXT: [string, string] = ['Thank you for visiting TAPIS GLOBAL. Please come back any time to continue with your requirement.', 'Goodbye, and take care.']
+const NOTHING_NEW = 'I am here whenever you are ready.'
+const NOTHING_NEW_CONTEXT = 'Whenever you are ready, we can continue with your requirement.'
 
 function segmentsOf(message: string): string[] {
   return message
@@ -60,14 +67,25 @@ function classify(segment: string): { kind: Kind; phrase?: string } | null {
   return null
 }
 
-function pick(options: string[], recent: string[]): string {
-  const fresh = options.filter((option) => !recent.some((text) => text.includes(option)))
-  return (fresh.length ? fresh : options)[0]
-}
-
 const capitalise = (text: string) => text.charAt(0).toUpperCase() + text.slice(1)
 
-export function smallTalkReply(turns: TaraTurn[]): string | null {
+/** Part of the day in India Standard Time (UTC+05:30, no daylight saving). null = late night, use a neutral greeting. */
+export function istDayPart(now: Date): DayPart | null {
+  const hour = new Date(now.getTime() + 330 * 60 * 1000).getUTCHours()
+  if (hour >= 5 && hour < 12) return 'morning'
+  if (hour >= 12 && hour < 17) return 'afternoon'
+  if (hour >= 17 && hour < 21) return 'evening'
+  return null
+}
+
+/** True only when the visitor's country or time zone says India, so an IST greeting is reliable. */
+export function visitorInIndia(country: string | null | undefined, timeZone: string | null | undefined): boolean {
+  if ((country || '').trim().toUpperCase() === 'IN') return true
+  const zone = (timeZone || '').trim()
+  return zone === 'Asia/Kolkata' || zone === 'Asia/Calcutta'
+}
+
+export function smallTalkReply(turns: TaraTurn[], options: SmallTalkOptions = {}): string | null {
   let lastIndex = -1
   for (let i = turns.length - 1; i >= 0; i--) if (turns[i].role === 'user') { lastIndex = i; break }
   if (lastIndex < 0) return null
@@ -79,27 +97,41 @@ export function smallTalkReply(turns: TaraTurn[]): string | null {
   const found = segments.map(classify)
   if (found.some((item) => item === null)) return null
   const kinds = new Set(found.map((item) => (item as { kind: Kind }).kind))
-  const timePhrase = found.find((item) => item?.kind === 'time')?.phrase
+  const visitorPhrase = found.find((item) => item?.kind === 'time')?.phrase
 
   const before = turns.slice(0, lastIndex)
-  const lastAssistant = [...before].reverse().find((turn) => turn.role === 'assistant')?.content ?? ''
-  const recent = before.filter((turn) => turn.role === 'assistant' && turn.content !== TARA_GREETING).slice(-3).map((turn) => turn.content)
+  const previous = [...before].reverse().find((turn) => turn.role === 'assistant')?.content ?? ''
+  // The chat-open message is not a reply to anything the visitor said, so it never counts as "already said".
+  const lastAssistant = previous === TARA_GREETING ? '' : previous
   const hasRequirement = before.some((turn) => turn.role === 'user' && BUYER_INTENT.test(turn.content))
 
   // "Okay" / "Sure" answer a question TARA has just asked; only treat them as small talk
   // when the last assistant message was not a specific question.
   const onlyAck = kinds.size === 1 && kinds.has('ack')
-  if (onlyAck && /\?\s*$/.test(lastAssistant.trim()) && !GENERIC_ASK.test(lastAssistant) && lastAssistant !== TARA_GREETING) return null
+  if (onlyAck && /\?\s*$/.test(lastAssistant.trim()) && !GENERIC_ASK.test(lastAssistant)) return null
 
-  const ask = hasRequirement ? pick(ASK_CONTEXT, recent) : pick(ASK, recent)
-  if (kinds.has('bye')) return pick(hasRequirement ? BYE_CONTEXT : BYE, recent)
-  if (kinds.has('nice')) return `${pick(NICE, recent)} ${ask}`
-  if (kinds.has('thanks')) return pick(hasRequirement ? THANKS_CONTEXT : THANKS, recent)
-  if (kinds.has('how') || kinds.has('greet') || kinds.has('time')) {
-    const opener = kinds.has('time') && timePhrase ? pick([`${capitalise(timePhrase)}!`, `${capitalise(timePhrase)} to you too!`, `A very ${timePhrase} to you!`, `${capitalise(timePhrase)}, and welcome to TAPIS GLOBAL!`], recent) : pick(OPENERS, recent)
+  // First form unless TARA's previous message already contained it.
+  const form = ([first, repeat]: [string, string]) => (lastAssistant.includes(first) ? repeat : first)
+
+  let text: string
+  if (kinds.has('bye')) {
+    text = form(hasRequirement ? BYE_CONTEXT : BYE)
+  } else if (kinds.has('nice')) {
+    text = `${form(NICE)} ${form(hasRequirement ? ASK_CONTEXT : ASK)}`
+  } else if (kinds.has('thanks')) {
+    text = form(hasRequirement ? THANKS_CONTEXT : THANKS)
+  } else if (kinds.has('how') || kinds.has('greet') || kinds.has('time')) {
+    // The visitor's own "Good morning" is mirrored. Otherwise a time-based greeting is used only when the
+    // caller supplied an IST day part for a visitor known to be in India; everything else is neutral.
+    const word = visitorPhrase ? capitalise(visitorPhrase) : options.dayPart ? `Good ${options.dayPart}` : 'Hello'
     const greeted = kinds.has('greet') || kinds.has('time')
-    const how = kinds.has('how') ? pick(HOW, recent) : ''
-    return [greeted ? opener : '', how, ask].filter(Boolean).join(' ')
+    const how = kinds.has('how')
+    // Welcome only a visitor who has not yet shared a requirement; a returning visitor gets a plain greeting.
+    const opener = !greeted ? '' : lastAssistant.startsWith(word) ? `${word} again.` : how || hasRequirement ? `${word}.` : `${word}, and welcome to TAPIS GLOBAL.`
+    text = [opener, how ? form(HOW) : '', form(hasRequirement ? ASK_CONTEXT : ASK)].filter(Boolean).join(' ')
+  } else {
+    text = form(hasRequirement ? ACK_CONTEXT : ACK)
   }
-  return pick(hasRequirement ? ACK_CONTEXT : ACK, recent)
+  // Never send the same message twice in a row.
+  return text === lastAssistant ? (hasRequirement ? NOTHING_NEW_CONTEXT : NOTHING_NEW) : text
 }
