@@ -259,7 +259,7 @@ SELECT 'conc-' || md5(random()::text || clock_timestamp()::text), 'TGI-SMP-2031-
 COMMIT;
 SQL
 pids=(); for i in $(seq 1 24); do "${PSQL[@]}" -d t -f "$TMP/alloc.sql" >/dev/null 2>>"$TMP/alloc.err" & pids+=($!); done; for p in "${pids[@]}"; do wait "$p"; done
-eq "24 parallel allocations created 24 orders, no errors" "$(q -c "SELECT count(*) FROM crafttrack_sample_orders WHERE \"sampleNumber\" LIKE 'TGI-SMP-2031-%'")|$(wc -c < "$TMP/alloc.err" 2>/dev/null || echo 0)" "24|0"
+eq "24 parallel allocations created 24 orders, no errors" "$(q -c "SELECT count(*) FROM crafttrack_sample_orders WHERE \"sampleNumber\" LIKE 'TGI-SMP-2031-%'")|$(wc -c < "$TMP/alloc.err" 2>/dev/null | tr -d ' ' || echo 0)" "24|0"
 eq "numbers are unique and gap-free 0001..0024" "$(q -c "SELECT count(DISTINCT \"sampleNumber\") || '|' || min(\"sampleNumber\") || '|' || max(\"sampleNumber\") FROM crafttrack_sample_orders WHERE \"sampleNumber\" LIKE 'TGI-SMP-2031-%'")" "24|TGI-SMP-2031-0001|TGI-SMP-2031-0024"
 eq "sequence row for 2031 ends at 24" "$(q -c "SELECT \"lastValue\" FROM crafttrack_sample_number_sequences WHERE year=2031")" "24"
 
