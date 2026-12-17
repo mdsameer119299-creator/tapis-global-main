@@ -12,7 +12,7 @@ function applicationOf(text: string): Application | null {
   if (/\b(home|house|apartment|villa|residential|living space)\b/i.test(text)) return 'home'
   if (/\b(office|workspace|commercial office|corporate|showroom|retail store|shop)\b/i.test(text)) return 'office'
   if (/\b(restaurant|school|mosque|hospital|institution|public building|convention centre|airport)\b/i.test(text)) return 'other'
-  return null
+  return 'That gives me a useful starting brief. Would you like me to suggest suitable materials and constructions for this area?'
 }
 
 function hasArea(text: string, application: Application): boolean {
