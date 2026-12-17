@@ -52,6 +52,12 @@ export function buildSalesConversationReply(turns: TaraTurn[]): string | null {
 
   const application = applicationOf(history)
   if (!application) {
+    // If the buyer has already supplied a quantity or dimensions, do not
+    // send them backwards to the application question. Ask for the missing
+    // specification first (e.g. "500 jute rugs for USA" -> size).
+    if (hasQuantity(history) && !hasDimensions(history)) {
+      return 'Thank you. What approximate size or dimensions do you need for each rug?'
+    }
     return 'Certainly. What kind of space are you sourcing the carpet or rug for — a home, hotel, office or another project?'
   }
 
