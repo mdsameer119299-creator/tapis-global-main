@@ -27,7 +27,7 @@ function hasDimensions(text: string): boolean {
 }
 
 function hasQuantity(text: string): boolean {
-  return /\b(?:around|about|approx(?:imately)?|roughly)?\s*\d[\d,]*(?:\.\d+)?\s*(?:pcs?|pieces?|units?|sets?|rooms?|corridors?|rugs?|carpets?|areas?|rolls?|sqm|sq\s*m)\b|\b(quantity|qty)\s*[:=-]?\s*\d/i.test(text)
+  return /\b(?:around|about|approx(?:imately)?|roughly)?\s*\d[\d,]*(?:\.\d+)?\s*(?:pcs?|pieces?|units?|sets?|rooms?|corridors?|rugs?|carpets?|areas?|rolls?|)\b|\b(quantity|qty)\s*[:=-]?\s*\d/i.test(text)
 }
 
 /**
