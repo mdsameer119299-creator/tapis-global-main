@@ -13,7 +13,7 @@ assert.equal(run(['I need carpet', 'Hotel', 'Corridors']), 'That gives me a clea
 assert.equal(run(['Looking for carpet for my home']), 'Of course. Which room are you furnishing — the living room, bedroom, dining area or somewhere else?', 'residential project asks for room')
 assert.equal(run(['Need carpet for office']), 'Thanks, that helps. Is the carpet for the reception, work areas, meeting rooms or another part of the office?', 'office project asks for area')
 assert.equal(run(['Looking for carpet for a hotel corridor', 'The corridor is 80 metres long']), 'Thank you. Approximately how many rooms or corridor areas will this cover?', 'asks quantity after dimensions')
-assert.equal(run(['Looking for carpet for a hotel corridor', 'The corridor is 80 metres long', 'About 6 corridors']), null, 'stops asking discovery questions when key details are already supplied')
+assert.equal(run(['Looking for carpet for a hotel corridor', 'The corridor is 80 metres long', 'About 6 corridors']), 'That gives me a useful starting brief. Would you like me to suggest suitable materials and constructions for this area?', 'moves from project sizing to relevant product guidance')
 assert.equal(run(['I am looking for carpet', 'A hotel project', 'What is the MOQ?']), null, 'latest commercial question is not intercepted')
 assert.equal(run(['I need carpet for a hotel corridor, around 500 sqm']), 'Thank you. Approximately how many rooms or corridor areas will this cover?', 'recognizes area measurements')
 console.log('12 sales conversation checks passed')
