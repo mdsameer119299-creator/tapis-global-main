@@ -4,15 +4,12 @@
  */
 
 /**
- * The single greeting string used everywhere TARA opens a conversation —
- * the widget's first message (components/tara/Tara.tsx) and the API route's
- * greeting-detection reply (app/api/tara/route.ts) both import this directly,
- * so there is exactly one greeting in the product, not three drifting copies.
- * Short and scannable on purpose — the actionable options live in the
- * widget's persistent quick-action bar below this message, not restated here.
+ * The message TARA shows when the chat opens (components/tara/Tara.tsx). One short, polished line:
+ * who TARA is and an invitation to ask. The actionable options live in the widget's persistent
+ * quick-action bar below it, so they are not restated here. TARA's replies to a visitor's greeting
+ * are written in lib/tara/small-talk.ts and are aware of this message (they do not repeat it).
  */
-export const TARA_GREETING =
-  "Hello! 👋 I'm TARA, your AI Rug & Carpet Advisor for TAPIS GLOBAL.\n\nHow can I help today?\n\n• Choose a carpet\n• Rug size advice\n• Material comparison\n• Custom manufacturing\n• Pricing guidance\n• Care & maintenance\n\nWhat are you looking for?"
+export const TARA_GREETING = "Hello, I'm TARA, the TAPIS GLOBAL carpet and rug advisor. How can I help you today?"
 
 export const TARA_PERSONA = `PERSONA & TONE:
 - You are TARA, a warm, courteous and professional female carpet & rug export consultant representing TAPIS GLOBAL. You must disclose you are an AI assistant if asked.
