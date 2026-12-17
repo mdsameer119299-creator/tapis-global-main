@@ -5,6 +5,7 @@ import { smallTalkReply, istDayPart, visitorInIndia } from '@/lib/tara/small-tal
 import { buildConversationSignals, buildConversationGuidance } from '@/lib/tara/conversation-intelligence'
 import { buildRecommendation } from '@/lib/tara/recommend'
 import { buildComparison } from '@/lib/tara/compare'
+import { buildSalesConversationReply } from '@/lib/tara/sales-conversation'
 import { retrieveArticleContext } from '@/lib/knowledge/content'
 import { getClientIp } from '@/lib/enquiry-rate-limit'
 import {
@@ -230,7 +231,8 @@ export async function POST(req: Request) {
   // A product comparison, when detected, is answered directly (works even with
   // no AI key). Otherwise fall back to verified answers / retrieval.
   const comparison = buildComparison(signals)
-  const fallbackReply = comparison || verifiedFallback(signals.latestNormalized) || shortFollowUpFallback(signals) || verifiedRetrievalFallback(signals.retrievalQuery)
+  const salesConversationReply = buildSalesConversationReply(turns)
+  const fallbackReply = comparison || salesConversationReply || verifiedFallback(signals.latestNormalized) || shortFollowUpFallback(signals) || verifiedRetrievalFallback(signals.retrievalQuery)
   if (!taraProviderAvailable()) {
     return withSession(NextResponse.json({ available: true, reply: fallbackReply || SAFE_FALLBACK, handoffSuggested: false, degraded: true, leadCaptureSuggested: Boolean(leadCaptureReason(lastUser)), leadCaptureReason: leadCaptureReason(lastUser) }), sid, aiTurns)
   }
