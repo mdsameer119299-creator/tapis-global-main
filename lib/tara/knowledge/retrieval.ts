@@ -20,7 +20,8 @@ import { SEGMENT_MODULE } from './segments'
 import { INSTALLATION_MODULE } from './installation'
 import { APPLICATIONS_MODULE } from './applications'
 
-export interface KnowledgeDoc { id: string; title: string; text: string; tags: string[] }
+/** `internal` docs are guidance written for TARA (prompt context only): they must never be shown to a visitor as an answer. */
+export interface KnowledgeDoc { id: string; title: string; text: string; tags: string[]; internal?: boolean }
 
 /** The searchable corpus, composed from every module. */
 export const KNOWLEDGE_CORPUS: KnowledgeDoc[] = [
@@ -35,7 +36,7 @@ export const KNOWLEDGE_CORPUS: KnowledgeDoc[] = [
   ...TARA_GLOSSARY.map((g) => ({ id: `gloss:${g.term}`, title: g.term, text: `${g.term}: ${g.definition}`, tags: ['glossary', g.term.toLowerCase()] })),
   ...TARA_FAQS.map((f, i) => ({ id: `faq:${i}`, title: f.q, text: `${f.q} ${f.a}`, tags: ['faq'] })),
   ...TARA_CARE.map((c) => ({ id: `care:${c.subject}`, title: `Care — ${c.subject}`, text: `${c.subject} care: ${c.tip}`, tags: ['care', 'maintenance', c.subject.toLowerCase()] })),
-  ...SEGMENT_MODULE.map((f) => ({ id: f.id, title: f.title, text: f.body, tags: f.tags ?? [] })),
+  ...SEGMENT_MODULE.map((f) => ({ id: f.id, title: f.title, text: f.body, tags: f.tags ?? [], internal: true })),
   ...INSTALLATION_MODULE.map((f) => ({ id: f.id, title: f.title, text: f.body, tags: f.tags ?? [] })),
   ...APPLICATIONS_MODULE.map((f) => ({ id: f.id, title: f.title, text: f.body, tags: f.tags ?? [] })),
 ]
@@ -64,4 +65,12 @@ export function searchKnowledge(query: string, limit = 6): KnowledgeDoc[] {
 /** Backward-compatible: returns a joined string of the top verified snippets. */
 export function retrieveContext(query: string): string {
   return searchKnowledge(query, 6).map((d) => d.text).join('\n')
+}
+
+/**
+ * Like retrieveContext, but only text that is safe to show a visitor verbatim: internal guidance is excluded.
+ * Use this for any reply that is built from retrieved text without an AI model rewriting it.
+ */
+export function retrievePublicContext(query: string): string {
+  return searchKnowledge(query, KNOWLEDGE_CORPUS.length).filter((d) => !d.internal).slice(0, 6).map((d) => d.text).join('\n')
 }

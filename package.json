@@ -25,7 +25,7 @@
     "optimize:images": "node scripts/optimize-images.mjs && node scripts/replace-image-paths.mjs",
     "analyze": "ANALYZE=true next build",
     "test:leads": "node scripts/lead-intelligence.test.mjs",
-    "test:tara": "node scripts/tara-guard.test.mjs && node scripts/tara-conversation-ux.test.mjs && node scripts/tara-sales-consultant.test.mjs && node scripts/tara-provider-fallback.test.mjs && node scripts/tara-conversational-intelligence.test.mjs && node scripts/tara-recommendation.test.mjs && node scripts/tara-product-knowledge.test.mjs && node scripts/tara-small-talk.test.mjs && node scripts/tara-opening-message.test.mjs && tsx scripts/tara-sales-conversation.test.ts",
+    "test:tara": "node scripts/tara-guard.test.mjs && node scripts/tara-conversation-ux.test.mjs && node scripts/tara-sales-consultant.test.mjs && node scripts/tara-provider-fallback.test.mjs && node scripts/tara-conversational-intelligence.test.mjs && node scripts/tara-recommendation.test.mjs && node scripts/tara-product-knowledge.test.mjs && node scripts/tara-small-talk.test.mjs && node scripts/tara-opening-message.test.mjs && node scripts/tara-reply-safety.test.mjs && tsx scripts/tara-sales-conversation.test.ts",
     "test:tara:intel": "node scripts/tara-recommendation.test.mjs",
     "test:tara:knowledge": "node scripts/tara-product-knowledge.test.mjs",
     "test:phase": "node scripts/phase-fixes.test.mjs",

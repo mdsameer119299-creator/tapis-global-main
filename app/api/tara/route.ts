@@ -1,6 +1,7 @@
 import { NextResponse } from 'next/server'
 import { taraProviderAvailable, taraComplete } from '@/lib/tara/provider'
-import { TARA_SYSTEM_PROMPT, retrieveContext, needsHandoff, TARA_CATEGORIES, TARA_MATERIALS } from '@/lib/tara/knowledge'
+import { TARA_SYSTEM_PROMPT, retrieveContext, retrievePublicContext, needsHandoff, TARA_CATEGORIES, TARA_MATERIALS } from '@/lib/tara/knowledge'
+import { looksInternal, customerSafeReply } from '@/lib/tara/reply-safety'
 import { smallTalkReply, istDayPart, visitorInIndia } from '@/lib/tara/small-talk'
 import { buildConversationSignals, buildConversationGuidance } from '@/lib/tara/conversation-intelligence'
 import { buildRecommendation } from '@/lib/tara/recommend'
@@ -19,7 +20,8 @@ const HANDOFF_MSG = 'I can keep helping you here. For project-specific prices, M
 const QUOTA_MSG = 'We have covered a lot here. You can continue browsing categories and materials, or use Talk to the team if you want the TAPIS GLOBAL team to review your project details.'
 // Exact wording is intentional: never invent an answer when nothing verified
 // matched — say so plainly and offer the human handoff, then keep the door
-// open to continued chat (retains "ask your question again" for that reason).
+// open to continued chat (retains "ask your question again" for that reason). lib/tara/reply-safety.ts keeps an
+// identical copy (APPROVED_FALLBACK) so the outbound safety check treats it as approved text; a test keeps them equal.
 const SAFE_FALLBACK = 'I could not verify that information from our knowledge base. Let me connect you with our team. In the meantime, please ask your question again or use Talk to the team for project-specific confirmation.'
 
 function leadCaptureReason(message: string): string | null {
@@ -73,7 +75,7 @@ function verifiedFallback(message: string): string | null {
   }
 
   // Give buyers a useful catalogue-level answer even when no AI provider is configured.
-  if (/\b(what products|which products|product range|product categories|what (?:do|does) (?:you|tapis global) manufacture|types of (?:carpets|rugs)|what kinds of (?:carpets|rugs))\b/.test(text)) {
+  if (/\b(what products|which products|product range|product categories|what categories|which categories|categories (?:do you|does tapis global) (?:offer|make|have|manufacture)|what (?:do|does) (?:you|tapis global) manufacture|types of (?:carpets|rugs)|what kinds of (?:carpets|rugs))\b/.test(text)) {
     const products = TARA_CATEGORIES.map((category) => category.name).join(', ')
     return `TAPIS GLOBAL works across these carpet and rug categories: ${products}. We manufacture to buyer specifications rather than operating as a ready-stock shop. Which category or project are you sourcing for?`
   }
@@ -164,8 +166,10 @@ function shortFollowUpFallback(signals: ReturnType<typeof buildConversationSigna
   return null
 }
 
+// Built from retrieved text WITHOUT a model rewriting it, so only public knowledge may be used: guidance written
+// for TARA (e.g. the buyer-segment notes) is excluded, and anything that still looks internal is dropped.
 function verifiedRetrievalFallback(query: string): string | null {
-  const context = retrieveContext(query).split('\n').map((line) => line.trim()).filter(Boolean)
+  const context = retrievePublicContext(query).split('\n').filter((line) => !looksInternal(line)).map((line) => line.trim()).filter(Boolean)
   if (context.length === 0) return null
   const concise = context.slice(0, 2).join(' ')
   return `${concise.slice(0, 700)}${concise.length > 700 ? '…' : ''} If you tell me a little more about what you are looking for, I can narrow this down further.`
@@ -238,7 +242,7 @@ export async function POST(req: Request) {
   const salesConversationReply = buildSalesConversationReply(turns)
   const fallbackReply = comparison || salesConversationReply || verifiedFallback(signals.latestNormalized) || shortFollowUpFallback(signals) || verifiedRetrievalFallback(signals.retrievalQuery)
   if (!taraProviderAvailable()) {
-    return withSession(NextResponse.json({ available: true, reply: fallbackReply || SAFE_FALLBACK, handoffSuggested: false, degraded: true, leadCaptureSuggested: Boolean(leadCaptureReason(lastUser)), leadCaptureReason: leadCaptureReason(lastUser) }), sid, aiTurns)
+    return withSession(NextResponse.json({ available: true, reply: customerSafeReply(fallbackReply || SAFE_FALLBACK, SAFE_FALLBACK), handoffSuggested: false, degraded: true, leadCaptureSuggested: Boolean(leadCaptureReason(lastUser)), leadCaptureReason: leadCaptureReason(lastUser) }), sid, aiTurns)
   }
 
   // Retrieval prioritizes verified product knowledge (module corpus) BEFORE
@@ -254,11 +258,13 @@ export async function POST(req: Request) {
     : recommendation ? `${guidance}\n${recommendation}` : guidance
   const system = `${TARA_SYSTEM_PROMPT}\n\n${guidanceBlock}${context ? `\n\nRELEVANT VERIFIED CONTEXT:\n${context}` : ''}`
   try {
-    const reply = await taraComplete(system, turns, TARA_LIMITS.timeoutMs())
+    const completion = await taraComplete(system, turns, TARA_LIMITS.timeoutMs())
+    // The model may echo its own prompt or persona text; if it does, the visitor gets the safe reply instead.
+    const reply = customerSafeReply(completion, customerSafeReply(fallbackReply || SAFE_FALLBACK, SAFE_FALLBACK))
     aiTurns += 1
     return withSession(NextResponse.json({ available: true, reply, handoffSuggested: false, leadCaptureSuggested: Boolean(leadCaptureReason(lastUser)), leadCaptureReason: leadCaptureReason(lastUser) }), sid, aiTurns)
   } catch (error) {
     console.error('[tara] provider completion failed', error instanceof Error ? error.message : 'unknown provider error')
-    return withSession(NextResponse.json({ available: true, reply: fallbackReply || SAFE_FALLBACK, handoffSuggested: false, degraded: true, leadCaptureSuggested: Boolean(leadCaptureReason(lastUser)), leadCaptureReason: leadCaptureReason(lastUser) }), sid, aiTurns)
+    return withSession(NextResponse.json({ available: true, reply: customerSafeReply(fallbackReply || SAFE_FALLBACK, SAFE_FALLBACK), handoffSuggested: false, degraded: true, leadCaptureSuggested: Boolean(leadCaptureReason(lastUser)), leadCaptureReason: leadCaptureReason(lastUser) }), sid, aiTurns)
   }
 }

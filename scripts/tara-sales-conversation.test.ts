@@ -48,4 +48,19 @@ assert.equal(buildSalesNextStep(turns('I need carpet', 'Hotel', 'Corridors')), '
 assert.equal(buildSalesNextStep(turns('What is your price for carpets?')), null, 'commercial questions have no next step')
 assert.equal(buildSalesNextStep(turns('Hi')), null, 'a bare greeting has no next step')
 
-console.log('35 sales conversation checks passed')
+// A short answer to TARA's own question: acknowledged, then the next missing detail, never a restart.
+const convo = (...parts: string[]): Turn[] => parts.map((content, i) => ({ role: i % 2 === 0 ? 'user' : 'assistant', content }))
+const HOW_MANY = 'How many pieces do you need?'
+assert.equal(buildSalesConversationReply(convo('rugs for my home', HOW_MANY, '2 pcs')), 'Understood, 2 pieces. Which room are you furnishing — the living room, bedroom, dining area or somewhere else?', '"2 pcs" with a home and no buying verb continues the enquiry')
+assert.equal(buildSalesConversationReply(convo('rugs for my living room', HOW_MANY, '2 pcs')), 'Understood, 2 pieces. That gives me a clearer picture. Do you have approximate dimensions or the total floor area? An estimate is perfectly fine.', 'room already known: the room is not asked again')
+assert.equal(buildSalesConversationReply(convo('rug for my bedroom', HOW_MANY, '2 pcs')), 'Understood, 2 pieces. That gives me a clearer picture. Do you have approximate dimensions or the total floor area? An estimate is perfectly fine.', 'a bedroom is a home and an area')
+assert.equal(buildSalesConversationReply(convo('rugs for my home', HOW_MANY, 'two rugs')), 'Understood, 2 rugs. Which room are you furnishing — the living room, bedroom, dining area or somewhere else?', 'number words are quantities')
+assert.equal(buildSalesConversationReply(convo('rugs for my home', HOW_MANY, '2')), 'Understood, 2 pieces. Which room are you furnishing — the living room, bedroom, dining area or somewhere else?', 'a bare number answering "how many" is a quantity')
+assert.equal(buildSalesConversationReply(convo('I want jute rugs', HOW_MANY, '500 jute rugs')), 'Understood, 500 jute rugs. What approximate size or dimensions do you need for each rug?', 'a described quantity is repeated back as given')
+assert.equal(buildSalesConversationReply(convo('rugs for my home', 'Which room?', '2')), 'Of course. Which room are you furnishing — the living room, bedroom, dining area or somewhere else?', 'a bare number that does not answer a quantity question is not read as a quantity: the unanswered room question is asked again')
+assert.equal(buildSalesConversationReply([{ role: 'assistant', content: 'Hello' }, { role: 'user', content: '2 pcs' }]), 'Understood, 2 pieces. What kind of space is this for — a home, hotel, office or another project?', 'a first message that is only a quantity asks what it is for')
+assert.equal(buildSalesConversationReply(convo('I want one of our hotel rooms done', HOW_MANY, 'ok')), 'Understood. Which part of the hotel is this for — guest rooms, corridors, the lobby or another area?', '"one of our hotel rooms" is not a quantity')
+assert.equal(buildSalesConversationReply(convo('rugs for my home', HOW_MANY, 'Tell me about wool')), null, 'an information request is left to the knowledge answers')
+assert.equal(buildSalesNextStep(convo('rugs for my home', HOW_MANY, '2 pcs')), 'Which room are you furnishing — the living room, bedroom, dining area or somewhere else?', 'the next step carries no acknowledgement')
+
+console.log('46 sales conversation checks passed')
