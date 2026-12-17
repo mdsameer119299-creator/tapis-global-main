@@ -53,7 +53,7 @@ ok('buyer type is editable in the lead form and sent to sales', client.includes(
 ok('TARA tracks a conversation start once per chat session', client.includes('conversationStarted.current') && client.includes('EVENTS.taraConversationStarted'))
 ok('buyer type detection is sent as non-PII analytics metadata', client.includes('EVENTS.taraBuyerTypeDetected') && analytics.includes('tara_buyer_type_detected'))
 ok('product and destination interests are tracked as categorical analytics events', client.includes('EVENTS.taraProductInterest') && client.includes('EVENTS.taraDestinationDetected') && analytics.includes('tara_product_interest') && analytics.includes('tara_destination_detected'))
-ok('product capture recognises shaggy, flatweave and wall-to-wall terms', ['shaggy rugs?', 'flatweave rugs?', 'wall[ -]to[ -]wall carpets?'].every((term) => client.includes(term)))
+ok('product capture recognises shaggy, flatweave and wall-to-wall terms', ['shaggy (?:rugs?|carpets?)', 'flatweave rugs?', 'wall[ -]to[ -]wall carpets?'].every((term) => client.includes(term)))
 
 ok('quotation, sample and design intent are retained in TARA context', ['quotationRequested', 'sampleRequested', 'designAvailable'].every((signal) => client.includes(signal)))
 ok('quotation, sample and design intent are sent to sales with the enquiry', ['quotationRequested: ctx.quotationRequested', 'sampleRequested: (ctx.sampleRequested', 'designAvailable: ctx.designAvailable', 'Quotation requested:', 'Sample requested:', 'Design available:'].every((signal) => client.includes(signal)))
