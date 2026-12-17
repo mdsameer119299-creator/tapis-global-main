@@ -1,6 +1,7 @@
 import { NextResponse } from 'next/server'
 import { taraProviderAvailable, taraComplete } from '@/lib/tara/provider'
-import { TARA_SYSTEM_PROMPT, retrieveContext, needsHandoff, TARA_GREETING, TARA_CATEGORIES, TARA_MATERIALS } from '@/lib/tara/knowledge'
+import { TARA_SYSTEM_PROMPT, retrieveContext, needsHandoff, TARA_CATEGORIES, TARA_MATERIALS } from '@/lib/tara/knowledge'
+import { smallTalkReply } from '@/lib/tara/small-talk'
 import { buildConversationSignals, buildConversationGuidance } from '@/lib/tara/conversation-intelligence'
 import { buildRecommendation } from '@/lib/tara/recommend'
 import { buildComparison } from '@/lib/tara/compare'
@@ -19,9 +20,6 @@ const QUOTA_MSG = 'We have covered a lot here. You can continue browsing categor
 // matched — say so plainly and offer the human handoff, then keep the door
 // open to continued chat (retains "ask your question again" for that reason).
 const SAFE_FALLBACK = 'I could not verify that information from our knowledge base. Let me connect you with our team. In the meantime, please ask your question again or use Talk to the team for project-specific confirmation.'
-// Single source of truth for TARA's greeting (see lib/tara/knowledge/personality.ts) — reused as-is here.
-const GREETING_REPLY = TARA_GREETING
-
 
 function leadCaptureReason(message: string): string | null {
   const text = message.toLowerCase()
@@ -30,11 +28,6 @@ function leadCaptureReason(message: string): string | null {
   if (/\b(sample|samples)\b/.test(text)) return 'samples'
   if (/\b(production time|production period|manufacturing time|manufacturing period|lead time|turnaround time|dispatch time|dispatch period|delivery time|how long)\b/.test(text)) return 'production timeline'
   return null
-}
-
-function isGreeting(message: string): boolean {
-  const normalized = message.trim().toLowerCase().replace(/[.!?]+$/g, '').trim()
-  return /^(hi|hii+|hey|hello|hello there|good morning|good afternoon|good evening|namaste|salaam|salam|assalamu alaikum|howdy)$/.test(normalized)
 }
 
 function commercialNextQuestion(context: string): string {
@@ -216,8 +209,11 @@ export async function POST(req: Request) {
   }
 
   const lastUser = [...turns].reverse().find((t) => t.role === 'user')?.content ?? ''
-  if (isGreeting(lastUser)) {
-    return withSession(NextResponse.json({ available: true, reply: GREETING_REPLY, handoffSuggested: false }), sid, aiTurns)
+  // Greetings and small talk are answered directly (no AI call, no lead prompt); anything that also
+  // carries a buyer request returns null and continues into the existing sales flow below.
+  const smallTalk = smallTalkReply(turns)
+  if (smallTalk) {
+    return withSession(NextResponse.json({ available: true, reply: smallTalk, handoffSuggested: false }), sid, aiTurns)
   }
 
   const decision = decide(needsHandoff(lastUser), aiTurns)
