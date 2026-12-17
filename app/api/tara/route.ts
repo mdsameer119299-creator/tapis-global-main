@@ -5,6 +5,7 @@ import { smallTalkReply, istDayPart, visitorInIndia } from '@/lib/tara/small-tal
 import { buildConversationSignals, buildConversationGuidance } from '@/lib/tara/conversation-intelligence'
 import { buildRecommendation } from '@/lib/tara/recommend'
 import { buildComparison } from '@/lib/tara/compare'
+import { buildSalesConversationReply, buildSalesNextStep } from '@/lib/tara/sales-conversation'
 import { retrieveArticleContext } from '@/lib/knowledge/content'
 import { getClientIp } from '@/lib/enquiry-rate-limit'
 import {
@@ -213,7 +214,11 @@ export async function POST(req: Request) {
   // carries a buyer request returns null and continues into the existing sales flow below.
   // A time-based greeting (IST) is used only when the visitor is known to be in India; otherwise it stays neutral.
   const inIndia = visitorInIndia(req.headers.get('x-vercel-ip-country'), req.headers.get('x-vercel-ip-timezone'))
-  const smallTalk = smallTalkReply(turns, { dayPart: inIndia ? istDayPart(new Date()) : null })
+  // A greeting during a live enquiry continues from what the buyer has already shared (never asks it again):
+  // the next step is worked out from the conversation as it stood before the greeting.
+  const lastUserIndex = turns.map((t) => t.role).lastIndexOf('user')
+  const nextStep = buildSalesNextStep(turns.slice(0, Math.max(lastUserIndex, 0)))
+  const smallTalk = smallTalkReply(turns, { dayPart: inIndia ? istDayPart(new Date()) : null, nextStep })
   if (smallTalk) {
     return withSession(NextResponse.json({ available: true, reply: smallTalk, handoffSuggested: false }), sid, aiTurns)
   }
@@ -230,7 +235,8 @@ export async function POST(req: Request) {
   // A product comparison, when detected, is answered directly (works even with
   // no AI key). Otherwise fall back to verified answers / retrieval.
   const comparison = buildComparison(signals)
-  const fallbackReply = comparison || verifiedFallback(signals.latestNormalized) || shortFollowUpFallback(signals) || verifiedRetrievalFallback(signals.retrievalQuery)
+  const salesConversationReply = buildSalesConversationReply(turns)
+  const fallbackReply = comparison || salesConversationReply || verifiedFallback(signals.latestNormalized) || shortFollowUpFallback(signals) || verifiedRetrievalFallback(signals.retrievalQuery)
   if (!taraProviderAvailable()) {
     return withSession(NextResponse.json({ available: true, reply: fallbackReply || SAFE_FALLBACK, handoffSuggested: false, degraded: true, leadCaptureSuggested: Boolean(leadCaptureReason(lastUser)), leadCaptureReason: leadCaptureReason(lastUser) }), sid, aiTurns)
   }
