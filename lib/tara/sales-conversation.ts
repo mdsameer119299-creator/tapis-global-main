@@ -23,11 +23,15 @@ function hasArea(text: string, application: Application): boolean {
 }
 
 function hasDimensions(text: string): boolean {
-  return /\b\d+(?:\.\d+)?\s*(?:ft|feet|foot|in|inch|inches|cm|mm|m|metres?|meters?)\s*(?:x|×|by)\s*\d+(?:\.\d+)?\s*(?:ft|feet|foot|in|inch|inches|cm|mm|m|metres?|meters?)?\b|\b\d+(?:\.\d+)?\s*(?:ft|feet|foot|in|inch|inches|cm|mm|m|metres?|meters?|sqm|sq\s*m|square\s*met(?:er|re)s?|square feet|sq\s*ft)\b|\b(area|dimensions?|measurement)\s*[:=-]/i.test(text)
+  const dimensionPair = /\\b\\d+(?:\\.\\d+)?\\s*(?:ft|feet|foot|in|inch|inches|cm|mm|m|metres?|meters?)\\s*(?:x|×|by)\\s*\\d+(?:\\.\\d+)?(?:\\s*(?:ft|feet|foot|in|inch|inches|cm|mm|m|metres?|meters?))?\\b/i
+  const singleDimension = /\\b\\d+(?:\\.\\d+)?\\s*(?:ft|feet|foot|in|inch|inches|cm|mm|m|metres?|meters?)\\b/i
+  const floorArea = /\\b\\d+(?:\\.\\d+)?\\s*(?:sqm|sq\\s*m|square\\s*met(?:er|re)s?|square feet|sq\\s*ft)\\b/i
+  const labelled = /\\b(area|dimensions?|measurement)\\s*[:=-]/i
+  return dimensionPair.test(text) || singleDimension.test(text) || floorArea.test(text) || labelled.test(text)
 }
 
 function hasQuantity(text: string): boolean {
-  return /\b(?:around|about|approx(?:imately)?|roughly)?\s*\d[\d,]*(?:\.\d+)?\s*(?:pcs?|pieces?|units?|sets?|rooms?|corridors?|rugs?|carpets?|areas?|rolls?|)\b|\b(quantity|qty)\s*[:=-]?\s*\d/i.test(text)
+  return /\\b(?:around|about|approx(?:imately)?|roughly)?\\s*\\d[\\d,]*(?:\\.\\d+)?\\s*(?:pcs?|pieces?|units?|sets?|rooms?|corridors?|rugs?|carpets?|areas?|rolls?)\\b|\\b(quantity|qty)\\s*[:=-]?\\s*\\d/i.test(text)
 }
 
 /**
